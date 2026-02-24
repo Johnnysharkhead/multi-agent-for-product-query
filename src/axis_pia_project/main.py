@@ -1,48 +1,51 @@
-"""
-Trying to build a skeleton for the Axis project, which implement a router and 2 agent(connect to the router), using LangGraph.
-The router will receive the user input and decide which agent to call, and the agent will call its own tools to get the answer, then return to the router, and the router will return the final answer.
-"""
-
 from axis_pia_project.graph_workflow import create_agent_graph
-from langchain_core.messages import HumanMessage
-
+from axis_pia_project.config import get_langfuse_handler, langfuse_config
+from axis_pia_project.memory_LLMs_schema import create_initial_state
 
 
 def main():
+    """Main entry point with LangFuse monitoring enabled."""
     
-    app = create_agent_graph()
+    # Create the agent graph
+    app = create_agent_graph(enable_langfuse=True)
     
-    """
-    # case1: calulate a math problem
-    result1 = app.invoke({
-        "messages": [HumanMessage(content="Help me to calculate (25 + 75) * 3 / 2")],
-        "next_agent": "",
-        "final_answer": ""
-    })
-    
-    print(f"\n The case 1 final answer is : {result1['final_answer']}\n")
-    """
-    
-    # case2: query product info based on itemId, which is for testing the routing and tool calling of the calculator_agent
-    
-    result2 = app.invoke({
-        "messages": [HumanMessage(content="Which Power Supplies are compatible with the M5000? ")],
-        "next_agent": "",
-        "final_answer": ""
-    })
-    
-    print(f"\n{result2['messages'][-1].content}\n{result2['final_answer']}\n")
+    while True:
+        # Get user input
+        user_question = input("Your question: ").strip()
+        
+        # Check exit conditions
+        if user_question.lower() in ['quit', 'exit', 'q', '']:
+            break
+        
+        # Prepare config with LangFuse callback if enabled
+        invoke_config = {} # Initialize an empty config dictionary for the invoke method
+
+        if app._langfuse_handler:
+            invoke_config = {"callbacks": [app._langfuse_handler]} #字典的值: 包含一个 CallbackHandler 对象的列表
 
 
-    result3 = app.invoke({
-        "messages": [HumanMessage(content=" What is the correct part number for the Q6074-E without the mid-span?")],
-        "next_agent": "",
-        "final_answer": ""
-    })
-    
-    print(f"\n{result3['messages'][-1].content}\n{result3['final_answer']}\n")
-   
- 
+        # Invoke the agent graph with optional LangFuse monitoring
+        print("\n" + "-" * 60)
+        try:
+            
+            # Create clean state for this question only
+            initial_state = create_initial_state(user_question)
+            
+            result = app.invoke(
+                initial_state,
+                # Pass the LangFuse callback handler in the invoke config if it's enabled, so that all nodes in the workflow can use it for monitoring their execution in the LangFuse dashboard.
+                config = invoke_config if invoke_config else None
+            )
+            
+            # Print the final answer
+            print(f"\nThe final answer is: {result['final_answer']}")
+
+            
+        except Exception as e:
+            print(f"\nError processing question: {e}")
+        
+        print("-" * 60 + "\n")
+
 
 if __name__ == "__main__":
     main()

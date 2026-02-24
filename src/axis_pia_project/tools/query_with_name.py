@@ -15,11 +15,11 @@ load_dotenv()
 @tool
 def api_query_base_on_name(item_name: str) -> str:
     """
-    This a query function that returns itemIds via api call based on the item name.
+    This a query function that fetch itemId via api call based on the item name.
 
     Input:  name of the item (e.g., "AXIS T8127","AXIS 210A Surveillance Kit").
     
-    Output: The itemIds of the item as a string (e.g., "The itemId of AXIS T8127 is: 58170")
+    Output: The itemId of the item as a string (e.g., "The itemId of AXIS T8127 is: 58170")
     
     """
 
@@ -103,7 +103,6 @@ class itemIdFetcher:
             url = f"{self.config.base_url}/items"
             
             try:
-                # 调用 API 并收集数据
                 data = self._fetch_with_retry(url, api_call_parameters)
 
                 if data: 
@@ -114,15 +113,12 @@ class itemIdFetcher:
                 continue
         
 
-        print(f"  ✗ No results found in any type.")
+        print(f"✗ No results found in any type.")
         return None
     
 
-
-
     
     def _fetch_with_retry(self, url: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """带重试的数据获取"""
         
         for attempt in range(1, self.config.retry_count + 1):
             

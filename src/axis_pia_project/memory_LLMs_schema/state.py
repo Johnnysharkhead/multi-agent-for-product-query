@@ -2,7 +2,7 @@
 # Note: This matters a lot for the workflow design!
 
 from typing_extensions import TypedDict
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 from typing import Annotated
 import operator
 
@@ -22,3 +22,13 @@ class AgentState(TypedDict):
     item_id: str
     next_agent: str  
     final_answer: str
+
+
+# for testing use, create a function to generate the initial state with user question only
+def create_initial_state(user_question: str) -> AgentState:
+    return {
+        "messages": [HumanMessage(content=user_question)],
+        "next_agent": "",
+        "final_answer": "",
+        "item_id": ""
+    }

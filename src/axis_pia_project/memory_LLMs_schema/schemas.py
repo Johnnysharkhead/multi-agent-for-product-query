@@ -7,8 +7,8 @@ from typing import Literal
 class RouterDecision(BaseModel):
     """Schema for router's decision on which agent to use."""
     
-    # ensure that the agent_name is either "calculator_agent" or "email_agent"（Node name）
-    agent_name: Literal["calculator_agent", "email_agent"] = Field(
+    # ensure that the agent_name is either "itemId_extraction_agent" or "email_agent"（Node name）
+    agent_name: Literal["itemId_extraction_agent", "email_agent"] = Field(
         description="The name of the agent to handle the user's request"
     )
     # enable the router to provide reasoning for its choice (for monitoring)

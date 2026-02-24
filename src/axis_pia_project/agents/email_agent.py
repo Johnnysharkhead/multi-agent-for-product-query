@@ -14,7 +14,7 @@ def email_agent(state: AgentState) -> AgentState:
     """Write an email based on user input and return the email content."""
     
     llm_for_email = ChatOpenAI(
-        model="prisma_gemini_pro",
+        model="prisma_gemini",
         base_url="https://api-dev.ai.auth.axis.cloud/v1",
         api_key=os.getenv("AXIS_DEV_API_KEY"),
         max_tokens=300,

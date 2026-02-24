@@ -1,6 +1,8 @@
 """Router node and routing logic."""
 
-from typing import Literal
+import operator
+from typing import Annotated, Literal
+from langchain_core import messages
 from langchain_core.messages import SystemMessage
 from ..config import llm_from_axis
 from ..memory_LLMs_schema import AgentState, RouterDecision
@@ -16,15 +18,28 @@ def router_node(state: AgentState) -> AgentState:
     llm = llm_from_axis.with_structured_output(RouterDecision) 
 
     # prompt of the router node
-    router_prompt = """You are an intelligent router that directs user queries to the appropriate agent. You have two agents available:
+    router_prompt = """You are an intelligent router that directs user queries to the appropriate agent. 
+
+    Available agents:
+
+    1. **itemId_extraction_agent**: Handles ALL product-related queries, including:
+    - Product information requests (specs, features, descriptions)
+    - Product names, model numbers, or item IDs (e.g., "AXIS M5065", "product 123")
+    - Pricing, availability, or comparison questions
+    - Any query mentioning specific products or asking about product details
     
-    - calculator_agent: solves math and product query problems based on itemId
-    - email_agent: writes emails, letters, and formal documents
+    2. **email_agent**: Handles communication tasks:
+    - Writing emails, letters, or formal documents
+    - Composing messages or correspondence
     
+    IMPORTANT RULES:
+    - If the query mentions ANY product name, model number, or asks about product information → choose "itemId_extraction_agent"
+    - If the query is about writing emails or letters → choose "email_agent"
+    - When in doubt about product queries → choose "itemId_extraction_agent"
+
     User input: {input}
-    
-    Analyze the user's request and select the most appropriate agent. If the request doesn't fit either agent well, choose email_agent as the default.
-    Respond with ONLY the agent name at the beginning: either "calculator_agent" or "email_agent".
+
+    Analyze the request and return the appropriate agent name: either "itemId_extraction_agent" or "email_agent".
     """
 
     user_input = state["messages"][-1].content
@@ -49,16 +64,17 @@ def router_node(state: AgentState) -> AgentState:
 
 # Routing Function
 # Define how the router node routes to the next node(next agent) based on the content of user input. 
-def route_to_agent(state: AgentState) -> Literal["calculator_agent", "email_agent"]:
+def route_to_agent(state: AgentState) -> Literal["itemId_extraction_agent", "email_agent"]:
     """Return the next agent name based on the content of user input."""
     
     # this varibale is defined in the AgentState TypedDict, and will be updated by the router_node
     next_agent = state.get("next_agent", "")
     
-    if "calculator" in next_agent:
-        return "calculator_agent"
+    if "itemId" in next_agent or "extraction" in next_agent:
+        return "itemId_extraction_agent"
     elif "email" in next_agent:
         return "email_agent"
     else:
         # default setting, in case the router node fails
+        return "email_agent"
         return "email_agent"
