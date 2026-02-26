@@ -143,10 +143,9 @@ class itemIdFetcher:
                 
                 if isinstance(data, list):
                     print(f"  → Found {len(data)} item(s)")
+                    print(f"  → The result is: {data}")
 
-                print(f"  → The result is: {data}")
-
-                return data  # 成功时返回数据
+                return data # return the result if the API call is successful
             
             except requests.exceptions.RequestException as e:
                 if attempt < self.config.retry_count:

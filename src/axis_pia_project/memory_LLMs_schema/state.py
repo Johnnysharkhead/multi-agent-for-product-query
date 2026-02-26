@@ -19,9 +19,12 @@ class AgentState(TypedDict):
     """
     messages: Annotated[list[BaseMessage], operator.add]
     
-    item_id: str
+    item_id: list[str] # a list of item_ids that are retrieved from the itemId_extraction_agent
+    
     next_agent: str  
     final_answer: str
+
+    need_clarification: bool # a flag to indicate whether the agent needs to ask for clarification from the user, which can be set to True when the agent finds the query is vague or unclear, and then the router can route it back to the email_agent to ask for clarification.
 
 
 # for testing use, create a function to generate the initial state with user question only
@@ -30,5 +33,5 @@ def create_initial_state(user_question: str) -> AgentState:
         "messages": [HumanMessage(content=user_question)],
         "next_agent": "",
         "final_answer": "",
-        "item_id": ""
+        "item_id": []
     }

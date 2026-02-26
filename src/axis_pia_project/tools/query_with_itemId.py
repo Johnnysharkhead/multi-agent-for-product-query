@@ -119,9 +119,9 @@ class APIConfig:
     timeout: int = 30
     retry_count: int = 3
     retry_delay: int = 2
-    api_key: Optional[str] = None  # API密钥（从环境变量读取）
-    auth_header: str = "Authorization"  # 认证头名称
-    auth_prefix: str = "Bearer"  # 认证前缀 (Bearer/ApiKey等)
+    api_key: Optional[str] = None  
+    auth_header: str = "Authorization" 
+    auth_prefix: str = "Bearer" 
 
 
 class APIFetcher:
@@ -146,7 +146,7 @@ class APIFetcher:
         return self._fetch_with_retry(url)
     
     def _fetch_with_retry(self, url: str) -> Dict[str, Any]:
-        """带重试的数据获取"""
+
         
         for attempt in range(1, self.config.retry_count + 1):
             
@@ -169,32 +169,3 @@ class APIFetcher:
         self.session.close()
 
 
-def main():
-    
-    config = APIConfig(
-        api_key=os.getenv("PIA_GATEWAY_TOKEN")
-    )
-
-    fetcher = APIFetcher(config)
-    
-    try:
-        item_id = "58170"
-        data = fetcher.fetch_item(item_id)
-        
-        data_category = data.get("category", "N/A")
-        data_name = data.get("name", "N/A")
-        data_parent_id = data.get("parentId", "N/A")
-    
-        print(f"Categories of item {item_id} is: {data_category}")
-        print(f"Name of item {item_id} is: {data_name}")
-        print(f"ParentId of item {item_id} is: {data_parent_id}")
-        
-    except Exception as e:
-        print(f"\nError: {e}")
-        
-    finally:
-        fetcher.close()
-
-
-if __name__ == "__main__":
-    main()
