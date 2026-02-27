@@ -25,8 +25,9 @@ def create_agent_graph(enable_langfuse: bool = True):
     workflow.add_node("property_query_agent", property_query_agent) 
     
     # Set the router node as START node
-    workflow.add_edge(START, "router") # the itemId_extraction_agent is set before the router, which is like a pre-processing step for the user input, to extract the itemId if there is a product query, and put it into the agent state for the router to make better decision.
+    workflow.add_edge(START, "itemId_extraction_agent") # the itemId_extraction_agent is set before the router, which is like a pre-processing step for the user input, to extract the itemId if there is a product query, and put it into the agent state for the router to make better decision.
     
+    """
     # add conditional edges from the router to the two agents 
     workflow.add_conditional_edges(
         "router",
@@ -35,9 +36,7 @@ def create_agent_graph(enable_langfuse: bool = True):
             "itemId_extraction_agent": "itemId_extraction_agent",
             "email_agent": "email_agent"
         }
-    )
-
-    workflow.add_edge("email_agent", END)
+    """
     
 
     workflow.add_edge("itemId_extraction_agent", "property_query_agent") 

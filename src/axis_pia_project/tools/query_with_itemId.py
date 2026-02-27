@@ -19,8 +19,7 @@ def api_query_base_on_itemId(item_id: str) -> str:
 
     Input: itemId of the item, only number nothing else (e.g., "58170")
     
-    Output: A structured summary of the product including basic info, properties, 
-            relations (compatible/implicitlycompatible/replaces/replacedby), parent hierarchy, and version info.
+    Output: A structured summary of the product including basic info, relations (compatible/implicitlycompatible/replaces/replacedby), parent hierarchy, and version info.
     """
 
     config = APIConfig(api_key=os.getenv("PIA_GATEWAY_TOKEN"))
@@ -28,6 +27,7 @@ def api_query_base_on_itemId(item_id: str) -> str:
     
     try:
         data = fetcher.fetch_item(item_id)
+
         return _format_product_data(item_id, data)
     
     except Exception as e:
@@ -60,32 +60,6 @@ def _format_product_data(item_id: str, data: dict) -> str:
             parent_lines.append(f"  - {p.get('type', '?')}: {p.get('name', '?')} (ID: {p.get('id', '?')})")
         sections.append("\n".join(parent_lines))
     
-    """
-    # === Properties (top technical specs) ===
-    properties = data.get("properties", [])
-    if properties:
-        prop_lines = [f"[Properties] (Total: {len(properties)}, showing up to 30)"]
-        for prop in properties[:30]:
-            name = prop.get("propertyName", "?")
-            value = prop.get("value", "?")
-            unit = prop.get("unitAbbreviation", "")
-            unit_str = f" {unit}" if unit else ""
-            prop_lines.append(f"  - {name}: {value}{unit_str}")
-        sections.append("\n".join(prop_lines))
-    """
-    
-    """
-    # === Children (SalesUnits / ProductVariants) ===
-    children = data.get("children", [])
-    if children:
-        child_lines = [f"[Children / SalesUnits] (Total: {len(children)})"]
-        for child in children[:10]:
-            part_no = child.get("partNo", "N/A")
-            part_desc = child.get("partDesc", child.get("name", "?"))
-            child_type = child.get("type", "?")
-            child_lines.append(f"  - [{child_type}] {part_no}: {part_desc} (ID: {child.get('id', '?')})")
-        sections.append("\n".join(child_lines))
-    """
     
     # === Relations ===
     relations = data.get("relations", [])
@@ -95,10 +69,12 @@ def _format_product_data(item_id: str, data: dict) -> str:
             items = rel.get("items", [])
             if items:
                 rel_lines = [f"[Relation: {rel_type}] (Total: {len(items)}, showing up to 10)"]
-                for item in items[:10]:
+                # find out all relations, that is important!!
+                for item in items:
                     rel_lines.append(f"  - {item.get('name', '?')} (ID: {item.get('id', '?')}, Type: {item.get('type', '?')}, Category: {item.get('category', 'N/A')})")
                 sections.append("\n".join(rel_lines))
-    
+
+
     # === Versions ===
     versions = data.get("versions", [])
     if versions:
@@ -109,7 +85,6 @@ def _format_product_data(item_id: str, data: dict) -> str:
     
     result = f"=== Product Data for Item {item_id} ===\n" + "\n\n".join(sections)
     
-    print(f"API query result for itemId {item_id} - Name: {data.get('name', 'N/A')}, Category: {data.get('category', 'N/A')}")
     return result
 
 

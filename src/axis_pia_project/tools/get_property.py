@@ -124,7 +124,7 @@ class PropertyKeyFetcher:
 
 
 
-
+"""
 def main():
     result = get_property("44539", "platform")
     print(result)
@@ -132,3 +132,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+"""
