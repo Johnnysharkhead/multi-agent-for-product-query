@@ -1,6 +1,8 @@
+from langchain.messages import HumanMessage
+
 from axis_pia_project.graph_workflow import create_agent_graph
 from axis_pia_project.config import get_langfuse_handler, langfuse_config
-from axis_pia_project.memory_LLMs_schema import create_initial_state
+from axis_pia_project.schema import AgentState, create_initial_state
 
 
 def main():

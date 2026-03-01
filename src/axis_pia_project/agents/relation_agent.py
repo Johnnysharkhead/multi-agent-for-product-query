@@ -1,0 +1,89 @@
+from langchain_core.messages import SystemMessage, HumanMessage
+from langchain_core.messages import ToolMessage
+from langgraph.types import Command
+
+from ..config import llm_from_axis 
+from ..schema import AgentState
+
+from ..tools import api_query_base_on_itemId
+
+from ..prompts import load_prompt
+
+
+def relation_agent(state: AgentState) -> Command:
+    """
+    Retrieve relationship information for Axis products.
+    Handles: compatible accessories, implicit compatibility, and product lifecycle (replacements).
+    """
+    
+    llm = llm_from_axis
+  
+    llm_with_tools = llm.bind_tools([api_query_base_on_itemId])
+    
+    # 方案A：从orchestrator传递的enriched input获取任务输入（包含依赖任务的结果如itemId）
+    task_input = state.get("current_task_input", "")
+    task_id = state.get("current_task_id")
+    
+
+    user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}"
+
+
+    system_message = load_prompt("relation_query/system.md")
+
+    # Internal memory for this agent's reasoning loop
+    internal_messages = [
+        SystemMessage(content=system_message),
+        HumanMessage(content=user_input),
+    ]
+
+    MAX_ITERATIONS = 10  # avoid infinite loop
+    final_answer = None
+
+    for iteration in range(1, MAX_ITERATIONS + 1):
+        
+        response = llm_with_tools.invoke(internal_messages)
+        
+        # If no tool calls, we have the final answer
+        if not response.tool_calls:
+            print(f"[Relation Agent] Iteration {iteration}: Final answer generated")
+            final_answer = response.content
+            break
+        
+        # Process tool calls
+        if response.tool_calls:
+            print(f"[Relation Agent] Iteration {iteration}: Processing {len(response.tool_calls)} tool call(s)")
+            
+            internal_messages.append(response)  # append AIMessage with tool_calls
+            
+            for tool_call in response.tool_calls:
+                print(f"  [Tool calling] {tool_call['name']} with args: {tool_call['args']}")
+                
+                if tool_call["name"] == "api_query_base_on_itemId":
+                    tool_result = api_query_base_on_itemId.invoke(tool_call["args"])
+                else:
+                    raise ValueError(f"Unexpected tool name: {tool_call['name']}")
+                
+                # Append tool result for next iteration
+                internal_messages.append(
+                    ToolMessage(
+                        content=str(tool_result),
+                        tool_call_id=tool_call["id"]
+                    )
+                )
+            
+            print()
+
+    # Handle case where no answer was generated
+    if final_answer is None:
+        final_answer = "Unable to retrieve relation information after maximum iterations."
+
+    return Command(
+        goto="orchestrator_agent", 
+        update={
+            "completed_tasks_id_and_results": state["completed_tasks_id_and_results"] + [{
+                "task_id": task_id,
+                "agent": "relation_agent",
+                "result": final_answer
+            }]
+        }
+    )

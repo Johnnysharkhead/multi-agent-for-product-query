@@ -24,6 +24,7 @@ def get_property(item_id: str, property_key: str) -> Dict[str, str]:
     **Output:**
     The value of the specified property for the given item.
     For example, if the user wants to know the "System-on-chip" of AXIS Q6074, the input will be item_id="58173" and property_key="platform", and the output will be the value of the "platform" property for the item with ID 58173, which is "ARTPEC-7".
+    
     """
 
 
@@ -122,14 +123,3 @@ class PropertyKeyFetcher:
     def close(self):
         self.session.close()
 
-
-
-"""
-def main():
-    result = get_property("44539", "platform")
-    print(result)
-    
-
-if __name__ == "__main__":
-    main()
-"""

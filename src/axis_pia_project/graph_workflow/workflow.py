@@ -3,8 +3,8 @@
 from langchain_core.messages import HumanMessage
 from langgraph.graph import StateGraph, START, END
 
-from ..memory_LLMs_schema import AgentState
-from ..agents import router_node, email_agent, itemId_extraction_agent, property_query_agent, route_to_agent
+from ..schema import AgentState
+from ..agents import orchestrator_agent, itemId_extraction_agent, property_agent, relation_agent
 
 from ..config import get_langfuse_handler # import the get_langfuse_handler function to create LangFuse callback handlers for monitoring the workflow execution in LangFuse dashboard.
 
@@ -16,32 +16,15 @@ def create_agent_graph(enable_langfuse: bool = True):
     # instance a StateGraph with AgentState
     workflow = StateGraph(AgentState)
     
-    # add nodes to the graph
-    workflow.add_node("router", router_node)
-
-    workflow.add_node("email_agent", email_agent) 
-
+    # add all nodes(agent) to the graph
+    workflow.add_node("orchestrator_agent", orchestrator_agent)
     workflow.add_node("itemId_extraction_agent", itemId_extraction_agent)
-    workflow.add_node("property_query_agent", property_query_agent) 
-    
+    workflow.add_node("property_query_agent", property_agent)
+    workflow.add_node("relation_agent", relation_agent)
+
+
     # Set the router node as START node
-    workflow.add_edge(START, "itemId_extraction_agent") # the itemId_extraction_agent is set before the router, which is like a pre-processing step for the user input, to extract the itemId if there is a product query, and put it into the agent state for the router to make better decision.
-    
-    """
-    # add conditional edges from the router to the two agents 
-    workflow.add_conditional_edges(
-        "router",
-        route_to_agent,  # Routing function that decides which agent to call
-        {
-            "itemId_extraction_agent": "itemId_extraction_agent",
-            "email_agent": "email_agent"
-        }
-    """
-    
-
-    workflow.add_edge("itemId_extraction_agent", "property_query_agent") 
-    workflow.add_edge("property_query_agent", END)
-
+    workflow.add_edge(START, "orchestrator_agent") # the orchestrator_agent is set as the START node, which is like a pre-processing step for the user input, to extract the itemId if there is a product query, and put it into the agent state for the router to make better decision.
 
     # compile the workflow
     app = workflow.compile()
