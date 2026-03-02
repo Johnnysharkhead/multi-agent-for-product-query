@@ -16,7 +16,7 @@ load_dotenv()
 def get_property_key(property_wanted: str) -> Dict[str, str]:
 
     """
-    The product database contains thousands of properties, but only a subset is relevant for user queries. 
+    The Axis product database contains thousands of properties, but only a subset is relevant for user queries. 
     This tool identifies which property keys are needed to answer a specific question about a product.
     
     **Input:**
@@ -30,21 +30,28 @@ def get_property_key(property_wanted: str) -> Dict[str, str]:
 
     config = APIConfig(api_key=os.getenv("PIA_GATEWAY_TOKEN"))
     fetcher = PropertyKeyFetcher(config)
+
+    propert_key_list = [] # in some cases, there might be multiple relevant keys for one property name, so we store them in a list and return all of them, which can be used by the next agent to query the property value based on itemId and property key.
         
     try:
 
         result = fetcher.fetch_item() 
 
-        for item in result:  #
+        for item in result: 
 
             if property_wanted.lower() in item.get("propertyName", "").lower(): # check if the property_wanted is a substring of the property name in the result, which can help with the matching when there are multiple relevant keys
                 
-                print(f"Found relevant property key: {item.get('propertyName')} : {item.get('propertyKey')}")
+                print(f"Found relevant property key: {property_wanted.get('propertyName')} : {property_wanted.get('propertyKey')}")
+
+                propert_key_found = {property_wanted: item.get("propertyKey")}
+
+                propert_key_list.append(propert_key_found)
                 
-                return {property_wanted: item.get("propertyKey")} # return a list of dict, which contains the original property name in the user question and the corresponding property key from the API result, which can be used by the next agent to query the property value based on itemId and property key.
+        if propert_key_list:
+            return {"property_wanted": propert_key_list}
         
         else:
-            print(f"Property '{property_wanted}' not found in result: {result}")
+            print(f"Property '{property_wanted}' not found in the propert key retrieval result")
             return {"property_wanted": "Error: No Property key found"}
     
 
@@ -122,8 +129,8 @@ class PropertyKeyFetcher:
                 data = response.json()
 
                 
-                if isinstance(data, list):
-                    print(f"  → There are {len(data)} properties in total.")
+                #if isinstance(data, list):
+                    #print(f"  → There are {len(data)} properties in total.")
 
                 return data # return the result if the API call is successful
             
@@ -140,14 +147,3 @@ class PropertyKeyFetcher:
     def close(self):
         self.session.close()
 
-
-"""
-
-def main():
-    result = get_property_key("Supported Wiegand readers")
-    print(result)
-    
-
-if __name__ == "__main__":
-    main()
-"""

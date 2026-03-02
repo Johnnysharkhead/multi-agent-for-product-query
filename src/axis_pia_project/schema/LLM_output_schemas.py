@@ -5,6 +5,7 @@ from typing import Literal
 from typing import Annotated, Literal, Optional
 
 
+# not only used in OrchestratorDecision, but also in the AgentState to keep track of pending tasks and their status
 class Task(BaseModel):
 
     task_id: int = Field(description="current task id, start from 1")

@@ -8,8 +8,12 @@ from axis_pia_project.schema.LLM_output_schemas import Task
 from axis_pia_project.schema.LLM_output_schemas import OrchestratorDecision
 from ..schema import AgentState
 
-from ..config import llm_from_axis 
+from ..config import llm_from_axis
+from ..config import llm_from_axis_for_synthesizing
+
 from ..prompts import load_prompt
+
+from ..utils import print_agent_state
 
 
 def orchestrator_agent(state:AgentState) -> Command:
@@ -26,7 +30,7 @@ def orchestrator_agent(state:AgentState) -> Command:
         HumanMessage(content=user_input)
     ])
 
-    print(f"Current Phase: {state['current_phase']}") # intitialize with "planning" phase in the beginning
+    print(f"\n🔄 Current Phase: {state['current_phase']}") # intitialize with "planning" phase in the beginning
 
     if state["current_phase"] == "planning":
         return handle_planning(state)
@@ -49,8 +53,9 @@ def handle_planning(state: AgentState) -> Command:
         HumanMessage(content=user_query)
     ])
 
-    print(f"Tasks needed to complete the query: {response.tasks_needed}") # response.tasks_needed is a list of Task Pydantic models, which includes the agent to execute, the input for the agent, and the dependencies on other tasks.
-    print(f"Reasoning for planning: {response.reasoning}")
+    print(f"\nPlanning Phase Complete:")
+    print(f"Total tasks: {len(response.tasks_needed)}")
+    print(f"Reasoning: {response.reasoning}")
 
     return Command(
 
@@ -68,30 +73,36 @@ def handle_planning(state: AgentState) -> Command:
 # no LLM resoning invloved in this function
 def handle_executing(state: AgentState) -> Command:
     
-    tasks = state.get("pending_tasks", []) # comes from the output of the planning phase, which is stored in the AgentState to pass information among nodes. It is a list of tasks needed to complete the user query, and each task includes the agent to execute, the input for the agent, and the dependencies on other tasks.
+    pending_tasks = state.get("pending_tasks", []) # comes from the output of the planning phase, which is stored in the AgentState to pass information among nodes. It is a list of tasks needed to complete the user query, and each task includes the agent to execute, the input for the agent, and the dependencies on other tasks.
 
     # 如果有刚完成的任务，更新其status
     current_task_id = state.get("current_task_id")
-    
+
+    # (第一次执行时current_task_id是None)
     if current_task_id is not None:
-        for task in tasks:
+        for task in pending_tasks:
             if task.task_id == current_task_id:
                 task.status = "completed"
-                print(f"Task {current_task_id} already completed!")
+                pending_tasks.remove(task)  # 从pending_tasks中移除已完成的任务
                 break
+
+    print_agent_state(state)
 
 
     # find out the first pending task which has all dependencies met (which means all the tasks in depends_on list are in the completed_tasks_results dict), and return the agent name to execute this task.  
-    next_task = get_next_task(tasks, state["completed_tasks_id_and_results"]) 
+    next_task = get_next_task(pending_tasks, state["completed_tasks_id_and_results"]) 
     
+    # all pending tasks are done.
     if next_task is None:
-        print("No pending tasks with dependencies met found. Moving to synthesizing phase.")
+
+        print("\n🎉 All tasks completed! Moving to synthesizing phase...")
+        
         return Command(
-            goto="orchestrator_agent",  # ✅ 必须与workflow.py中的节点名一致
+            goto="orchestrator_agent", 
             update={
                 "current_phase": "synthesizing",
                 "current_task_id": None,  # 清空当前任务ID
-                "pending_tasks": tasks  # 更新任务列表状态
+                "pending_tasks": pending_tasks  # 更新任务列表状态
             }
         )
 
@@ -102,17 +113,18 @@ def handle_executing(state: AgentState) -> Command:
         "relation_agent": "relation_agent"
     }
     
-    # 方案A：把依赖任务的结果整合到current_task_input中
+   
     enriched_input = build_enriched_task_input(next_task, state["completed_tasks_id_and_results"])
     
-    print(f"Now, we will go to the task: {next_task}")
+    print(f"\n🚀 Giving Task {next_task.task_id} to [{next_task.agent_choose}]")
+    print(f"   Input: {enriched_input[:500]}..." if len(enriched_input) > 500 else f"   Input: {enriched_input}")
  
     return Command(
         goto = worker_mapping[next_task.agent_choose],  # Task是Pydantic model，用属性访问
         update={
             "current_task_id": next_task.task_id,
             "current_task_input": enriched_input,
-            "pending_tasks": tasks  # 更新任务列表，保存status变化
+            "pending_tasks": pending_tasks  # 更新任务列表，此时已经删除了已完成的任务
         }
     )
 
@@ -131,57 +143,82 @@ def get_next_task(tasks:list[Task], completed_results:list[dict]) -> Optional[Ta
 # 将依赖任务的结果整合到 current_task_input 中传递给 worker
 def build_enriched_task_input(task: Task, completed_results: list[dict]) -> str:
 
-    base_input = task.input  # Task是Pydantic model，用属性访问
+    base_input = task.input  
     
-    # 如果没有依赖，直接返回原始input
+    # if the task has no dependencies, directly return the original input
     if not task.depends_on:
         return base_input
     
-    # 收集所有依赖任务的结果
+    # collect all the results from the dependent task that this task needs
     dependency_results = []
+
     for dep_id in task.depends_on:
         for result in completed_results:
             if result["task_id"] == dep_id:
-                dependency_results.append(f"[From Task {dep_id} ({result['agent']}): {result['result']}]")
+                # completed_tasks_id_and_results: list[dict]
+                dependency_results.append(f"{result['agent']}: {result['result']}")
                 break
     
-    # 将依赖结果附加到input
+    # gather all dependency results and append to the original input, and pass to the worker agent. 
+    # This can provide more context information for the worker to generate better answer.
     if dependency_results:
-        enriched = f"{base_input}\n\nDependency Results:\n" + "\n".join(dependency_results)
+        enriched = f"{base_input}\n\nDependency Results are:\n" + "\n".join(dependency_results)
+        print(f"Enriched Input: {enriched}")
         return enriched
     
     return base_input
 
 
 
-# LLM resoning invloved in this function
-def handle_synthesizing(state: AgentState) -> Command:
 
-    # retrieve from the AgentState, gather all task and their results from the completed_tasks_id_and_results, and construct a comprehensive prompt to ask the LLM to synthesize a final answer to the user query based on all the completed task results. 
-    already_answered_content = "\n".join([
-        f"Task {task['task_id']} : result: {task['result']}" 
+# LLM reasoning involved in this function - synthesize final answer for user
+def handle_synthesizing(state: AgentState) -> Command:
+    """
+    Final phase: Synthesize all task results into a user-friendly answer.
+    Uses a different LLM configuration optimized for natural language generation.
+    """
+    
+    # Load synthesis-specific prompt
+    synthesis_prompt = load_prompt("orchestrator/synthesis.md")
+    
+    # Gather all completed task results
+    task_results = "\n".join([
+        f"- Task {task['task_id']} [{task['agent']}]: {task['result']}" 
         for task in state["completed_tasks_id_and_results"]
     ])
+    
+    # Construct the prompt with context
+    user_query = state["messages"][-1].content
+    
+    full_prompt = f"""
+    {synthesis_prompt}
 
-    prompt = f"""
-    User Query: {state["messages"][-1].content}
-    
-    Completed Tasks Results:
-    {already_answered_content}
-    
-    Based on above results, provide a comprehensive answer to the user.
+    ---
+
+    ## Your Task Now
+
+    **User Query:** {user_query}
+
+    **Task Results:**
+    {task_results}
+
+    **Your Response:** (Provide a clear, professional answer following the guidelines above)
     """
-                         
-    llm = llm_from_axis
+        
+    llm = llm_from_axis_for_synthesizing
     
     final_response = llm.invoke([
-        SystemMessage(content=prompt),
-    ])  
+        SystemMessage(content=full_prompt)
+    ])
+    
+    final_answer = final_response.content.strip()
 
+    
     return Command(
-        goto = END,
+        goto=END,
         update={
-            "final_answer": final_response.content
+            "final_answer": final_answer,
+            "current_phase": "completed"
         }
     )
     

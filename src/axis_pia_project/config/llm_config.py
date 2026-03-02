@@ -14,5 +14,14 @@ llm_from_axis = ChatOpenAI(
     base_url="https://api-dev.ai.auth.axis.cloud/v1", 
     api_key = os.getenv("AXIS_DEV_API_KEY"),  
     temperature=0.1,
-    max_tokens=1024
+    max_tokens=2048
 )
+
+
+llm_from_axis_for_synthesizing = ChatOpenAI(
+    model="prisma_gemini_pro", 
+    base_url="https://api-dev.ai.auth.axis.cloud/v1", 
+    api_key = os.getenv("AXIS_DEV_API_KEY"),  
+    temperature=0.3,  
+    max_tokens=2048
+) 

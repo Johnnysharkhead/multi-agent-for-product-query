@@ -11,6 +11,8 @@ from ..tools import get_property_key
 
 from ..prompts import load_prompt
 
+from..utils import print_agent_state
+
 
 def property_agent(state: AgentState) -> Command:
     """Retrieve property information based on itemId and property key, then return the answer."""
@@ -22,8 +24,11 @@ def property_agent(state: AgentState) -> Command:
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
     
-    # 构建用户输入：原始query + orchestrator整合的依赖结果
-    user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}"
+
+    # task_input comes from the agent state --- "current_task_input": enriched_input,
+    # enriched_input = build_enriched_task_input(next_task, state["completed_tasks_id_and_results"])
+    user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}"  
+
 
     system_message = load_prompt("property_query/system.md")
 
@@ -70,7 +75,7 @@ def property_agent(state: AgentState) -> Command:
             for tool_call in response.tool_calls:
 
                 print(f"\nThere are {len(response.tool_calls)} tool call(s) in this iteration, now processing the tool call: {tool_call['name']} with arguments: {tool_call['args']}")
-                print(f"\n[Tool calling...] <<{tool_call['name']}>> with arguments: {tool_call['args']}]\n")
+                print(f"[Tool calling...] <<{tool_call['name']}>> with arguments: {tool_call['args']}]\n")
 
                 if tool_call["name"] == "api_query_base_on_itemId":
                     tool_result = api_query_base_on_itemId.invoke(tool_call["args"])
@@ -97,14 +102,23 @@ def property_agent(state: AgentState) -> Command:
     # 达到MAX_ITERATIONS
     if final_answer is None:
         final_answer = "Sorry, I am not able to retrieve property information after maximum iterations."
-  
+    
+
+    # Update state and monitor changes
+    updated_state = {
+        **state,
+        "completed_tasks_id_and_results": state["completed_tasks_id_and_results"] + [{
+            "task_id": task_id,
+            "agent": "property_agent",
+            "result": final_answer
+        }],
+    }
+    
+    print_agent_state(updated_state)
+
     return Command(
-        goto = "orchestrator_agent",  
+        goto="orchestrator_agent",  
         update={
-            "completed_tasks_id_and_results": state["completed_tasks_id_and_results"] + [{
-                "task_id": task_id,
-                "agent": "property_agent",
-                "result": final_answer
-            }]
+            "completed_tasks_id_and_results": updated_state["completed_tasks_id_and_results"],
         }
     )

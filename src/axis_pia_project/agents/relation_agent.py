@@ -2,6 +2,8 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
+from axis_pia_project.utils import print_agent_state
+
 from ..config import llm_from_axis 
 from ..schema import AgentState
 
@@ -77,13 +79,22 @@ def relation_agent(state: AgentState) -> Command:
     if final_answer is None:
         final_answer = "Unable to retrieve relation information after maximum iterations."
 
+    # Update state and monitor changes
+    updated_state = {
+        **state,
+        "completed_tasks_id_and_results": state["completed_tasks_id_and_results"] + [{
+            "task_id": task_id,
+            "agent": "relation_agent",
+            "result": final_answer
+        }],
+    }
+
+
+    print_agent_state(updated_state)
+    
     return Command(
         goto="orchestrator_agent", 
         update={
-            "completed_tasks_id_and_results": state["completed_tasks_id_and_results"] + [{
-                "task_id": task_id,
-                "agent": "relation_agent",
-                "result": final_answer
-            }]
+            "completed_tasks_id_and_results": updated_state["completed_tasks_id_and_results"]
         }
     )
