@@ -20,9 +20,9 @@ dependencies = [
     "litellm>=1.0.0",
     "langchain-litellm>=0.1.0",
     "langchain-community>=0.3.0",
-    "langsmith>=0.1.0",
     "langfuse>=2.0.0",
     "langchain>=1.2.10",
+    "gradio>=4.0.0",
 ]
 
 [tool.setuptools.packages.find]

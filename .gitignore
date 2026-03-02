@@ -41,3 +41,4 @@ Thumbs.db
 # Project data and test folders
 src/api-call-test/
 data/
+.specstory/
