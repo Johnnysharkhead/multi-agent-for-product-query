@@ -38,11 +38,6 @@ journals/
 test/
 exports/
 
-# Environment files
-*.env
-.env
-.env.*
-
 # Generated files
 user_feedback.json
 feedback/

@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: ${NAMESPACE}
+  name: ${APP_NAME}
+  labels:
+    name: ${APP_NAME}
+spec:
+  selector:
+    matchLabels:
+      name: ${APP_NAME}
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        name: ${APP_NAME}
+    spec:
+      containers:
+        - name: ${APP_NAME}
+          image: "${DOCKER_REGISTRY_PATH}:${IMAGE_VERSION}"
+          imagePullPolicy: Always
+          env:
+            - name: AXIS_API_BASE
+              value: "${AXIS_API_BASE}"
+            - name: AXIS_DEV_API_KEY
+              value: "${AXIS_DEV_API_KEY}"
+            - name: LANGFUSE_ENABLED
+              value: "${LANGFUSE_ENABLED}"
+            - name: LANGFUSE_SECRET_KEY
+              value: "${LANGFUSE_SECRET_KEY}"
+            - name: LANGFUSE_PUBLIC_KEY
+              value: "${LANGFUSE_PUBLIC_KEY}"
+            - name: LANGFUSE_BASE_URL
+              value: "${LANGFUSE_BASE_URL}"
+            - name: PIA_GATEWAY_TOKEN
+              value: "${PIA_GATEWAY_TOKEN}"
+            - name: PORT
+              value: "${PORT}"
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          ports:
+            - containerPort: ${PORT}
+              protocol: TCP
+              name: http
