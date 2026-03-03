@@ -57,13 +57,13 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app \
     GRADIO_HOST=0.0.0.0 \
-    GRADIO_PORT=7860
+    GRADIO_PORT=80
 
 # Switch to non-root user
 USER appuser
 
 # Expose Gradio port
-EXPOSE 7860
+EXPOSE 80
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
