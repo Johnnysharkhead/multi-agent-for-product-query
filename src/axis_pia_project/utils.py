@@ -12,13 +12,15 @@ def print_agent_state(state: Dict[str, Any], agent_name: Optional[str] = None, t
 
     
     # 1. Current Task Info
-    current_task_id = state.get("current_task_id")
+    current_task_id = state.get("current_task_id") 
+    
     current_task_input = state.get("current_task_input")
+    
     if current_task_id is not None:
         print(f"\n🎯 Current Task:")
         print(f"   ID: {current_task_id}")
         if current_task_input:
-            input_preview = current_task_input[:300] + "..." if len(current_task_input) > 300 else current_task_input
+            input_preview = current_task_input[:1000] + "..." if len(current_task_input) > 1000 else current_task_input
             print(f"   Input: {input_preview}")
     
     # 2. Pending Tasks
@@ -36,7 +38,7 @@ def print_agent_state(state: Dict[str, Any], agent_name: Optional[str] = None, t
     for task in completed:
         task_id = task.get("task_id", "?")
         agent = task.get("agent", "?")
-        result_preview = str(task.get("result", ""))[:300] + "..." if len(str(task.get("result", ""))) > 300 else str(task.get("result", ""))
+        result_preview = str(task.get("result", ""))[:1000] + "..." if len(str(task.get("result", ""))) > 1000 else str(task.get("result", ""))
         print(f"   Task {task_id} [{agent}]: {result_preview}")
     
   

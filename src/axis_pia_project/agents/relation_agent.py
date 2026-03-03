@@ -4,7 +4,7 @@ from langgraph.types import Command
 
 from axis_pia_project.utils import print_agent_state
 
-from ..config import llm_from_axis 
+from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
 from ..tools import api_query_base_on_itemId
@@ -18,7 +18,7 @@ def relation_agent(state: AgentState) -> Command:
     Handles: compatible accessories, implicit compatibility, and product lifecycle (replacements).
     """
     
-    llm = llm_from_axis
+    llm = LLMConfig.get_reasoning_llm()
   
     llm_with_tools = llm.bind_tools([api_query_base_on_itemId])
     

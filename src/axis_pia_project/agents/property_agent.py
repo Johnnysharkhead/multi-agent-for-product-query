@@ -2,7 +2,7 @@ from langchain_core.messages import AIMessage, SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
-from ..config import llm_from_axis 
+from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
 from ..tools import api_query_base_on_itemId
@@ -17,8 +17,8 @@ from..utils import print_agent_state
 def property_agent(state: AgentState) -> Command:
     """Retrieve property information based on itemId and property key, then return the answer."""
     
-    llm = llm_from_axis
-    
+    llm = LLMConfig.get_reasoning_llm()
+        
     llm_with_tools = llm.bind_tools([api_query_base_on_itemId, get_property_key, get_property]) # bind all tools that might be used in the reasoning process of this agent, which gives the agent the ability to call these tools when needed based on the system prompt and the user query.
     
     task_input = state.get("current_task_input", "")

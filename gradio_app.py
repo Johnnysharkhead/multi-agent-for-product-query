@@ -9,6 +9,7 @@ import io
 import sys
 import os
 from datetime import datetime
+from pathlib import Path
 from axis_pia_project.graph_workflow import create_agent_graph
 from axis_pia_project.schema import create_initial_state
 
@@ -228,6 +229,61 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     Ask about specifications, compatibility, replacements, or whatever you want.
     """)
     
+    # Model Configuration Section
+    gr.Markdown("---")
+    gr.Markdown("### ⚙️ Model Configuration")
+    with gr.Row():
+        reasoning_model_dropdown = gr.Dropdown(
+            label="🤖 Reasoning Model (for agents)",
+            choices=[
+                "prisma_default",
+                "prisma_g_claude_haiku_4_5",
+                "prisma_g_claude_opus_4_6",
+                "prisma_g_claude_sonnet_4",
+                "prisma_g_claude_sonnet_4_5",
+                "prisma_g_qwen3_coder",
+                "prisma_gemini",
+                "prisma_gemini_3_flash",
+                "prisma_gemini_3_pro_preview",
+                "prisma_gemini_flash_lite",
+                "prisma_gemini_pro",
+                "prisma_gpt",
+                "prisma_gpt_5_mini",
+                "prisma_qwen3_coder",
+            ],
+            value="prisma_gemini_pro",
+            interactive=True,
+            scale=1
+        )
+        
+        synthesis_model_dropdown = gr.Dropdown(
+            label="✨ Synthesis Model (for final answer)",
+            choices=[
+                "prisma_default",
+                "prisma_g_claude_haiku_4_5",
+                "prisma_g_claude_opus_4_6",
+                "prisma_g_claude_sonnet_4",
+                "prisma_g_claude_sonnet_4_5",
+                "prisma_g_qwen3_coder",
+                "prisma_gemini",
+                "prisma_gemini_3_flash",
+                "prisma_gemini_3_pro_preview",
+                "prisma_gemini_flash_lite",
+                "prisma_gemini_pro",
+                "prisma_gpt",
+                "prisma_gpt_5_mini",
+                "prisma_qwen3_coder",
+            ],
+            value="prisma_gemini_pro",
+            interactive=True,
+            scale=1
+        )
+    
+    # Status message for model updates
+    model_status = gr.Markdown("", visible=True)
+    
+    gr.Markdown("---")
+    
     # Example queries as buttons
     gr.Markdown("**Quick Examples:**")
     with gr.Row():
@@ -296,6 +352,29 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     # Event handlers
     def set_example(text):
         return text
+    
+    # Model update handlers
+    def update_reasoning_model(model_name):
+        from axis_pia_project.config.llm_config import LLMConfig
+        LLMConfig.set_reasoning_model(model_name)
+        return f"✅ Reasoning model updated to: **{model_name}**"
+    
+    def update_synthesis_model(model_name):
+        from axis_pia_project.config.llm_config import LLMConfig
+        LLMConfig.set_synthesis_model(model_name)
+        return f"✅ Synthesis model updated to: **{model_name}**"
+    
+    reasoning_model_dropdown.change(
+        fn=update_reasoning_model,
+        inputs=reasoning_model_dropdown,
+        outputs=model_status
+    )
+    
+    synthesis_model_dropdown.change(
+        fn=update_synthesis_model,
+        inputs=synthesis_model_dropdown,
+        outputs=model_status
+    )
     
     example1.click(
         lambda: "What is the resolution of AXIS M5075?",

@@ -8,8 +8,7 @@ from axis_pia_project.schema.LLM_output_schemas import Task
 from axis_pia_project.schema.LLM_output_schemas import OrchestratorDecision
 from ..schema import AgentState
 
-from ..config import llm_from_axis
-from ..config import llm_from_axis_for_synthesizing
+from ..config.llm_config import LLMConfig
 
 from ..prompts import load_prompt
 
@@ -19,7 +18,7 @@ from ..utils import print_agent_state
 def orchestrator_agent(state:AgentState) -> Command:
     """Orchestrator agent to manage the overall process and coordinate other agents."""
 
-    llm = llm_from_axis.with_structured_output(OrchestratorDecision) # the output of the orchestrator agent in the planning phase is defined by the OrchestratorDecision pydantic model, which includes the list of tasks needed to complete the user query and the reasoning for monitoring purposes.
+    llm = LLMConfig.get_reasoning_llm().with_structured_output(OrchestratorDecision) # the output of the orchestrator agent in the planning phase is defined by the OrchestratorDecision pydantic model, which includes the list of tasks needed to complete the user query and the reasoning for monitoring purposes.
     
     system_message = load_prompt("orchestrator/system.md")
     
@@ -46,7 +45,7 @@ def handle_planning(state: AgentState) -> Command:
 
     user_query = state["messages"][-1].content
                          
-    llm = llm_from_axis.with_structured_output(OrchestratorDecision)
+    llm = LLMConfig.get_reasoning_llm().with_structured_output(OrchestratorDecision)
 
     response = llm.invoke([
         SystemMessage(content=prompt),
@@ -83,10 +82,8 @@ def handle_executing(state: AgentState) -> Command:
         for task in pending_tasks:
             if task.task_id == current_task_id:
                 task.status = "completed"
-                pending_tasks.remove(task)  # 从pending_tasks中移除已完成的任务
+                pending_tasks.remove(task)  
                 break
-
-    print_agent_state(state)
 
 
     # find out the first pending task which has all dependencies met (which means all the tasks in depends_on list are in the completed_tasks_results dict), and return the agent name to execute this task.  
@@ -117,7 +114,7 @@ def handle_executing(state: AgentState) -> Command:
     enriched_input = build_enriched_task_input(next_task, state["completed_tasks_id_and_results"])
     
     print(f"\n🚀 Giving Task {next_task.task_id} to [{next_task.agent_choose}]")
-    print(f"   Input: {enriched_input[:500]}..." if len(enriched_input) > 500 else f"   Input: {enriched_input}")
+    print(f"   Input: {enriched_input[:1000]}..." if len(enriched_input) > 1000 else f"   Input: {enriched_input}")
  
     return Command(
         goto = worker_mapping[next_task.agent_choose],  # Task是Pydantic model，用属性访问
@@ -205,7 +202,7 @@ def handle_synthesizing(state: AgentState) -> Command:
     **Your Response:** (Provide a clear, professional answer following the guidelines above)
     """
         
-    llm = llm_from_axis_for_synthesizing
+    llm = LLMConfig.get_synthesis_llm()
     
     final_response = llm.invoke([
         SystemMessage(content=full_prompt)

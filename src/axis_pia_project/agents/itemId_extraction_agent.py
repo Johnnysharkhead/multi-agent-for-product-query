@@ -1,7 +1,8 @@
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
 from langgraph.types import Command
 
-from ..config import llm_from_axis 
+from ..config.llm_config import LLMConfig
+
 from ..schema import AgentState
 
 from ..tools import api_query_base_on_name
@@ -15,7 +16,8 @@ def itemId_extraction_agent(state: AgentState) -> Command:
     Adapted for orchestrator architecture - returns Command to go back to orchestrator.
     """
     
-    llm = llm_from_axis
+    llm = LLMConfig.get_reasoning_llm()
+    
     llm_with_tools = llm.bind_tools([api_query_base_on_name])
     
     system_message = load_prompt("itemId_extraction/system.md")
