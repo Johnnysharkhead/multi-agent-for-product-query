@@ -27,3 +27,9 @@ dependencies = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+axis_pia_project = [
+    "prompts/**/*.md",
+    "prompts/**/*.txt",
+]

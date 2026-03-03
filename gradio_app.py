@@ -130,7 +130,10 @@ def export_logs(logs, question):
 
 def save_feedback(question, answer, rating, comment):
     """Save user feedback to a JSON file."""
-    feedback_file = "user_feedback.json"
+    # Use feedback directory for better organization
+    feedback_dir = Path("feedback")
+    feedback_dir.mkdir(exist_ok=True)
+    feedback_file = feedback_dir / "user_feedback.json"
     
     feedback_entry = {
         "timestamp": datetime.now().isoformat(),
@@ -387,15 +390,20 @@ if __name__ == "__main__":
     print("🚀 Starting Enhanced Gradio UI...")
     print("="*60)
     print("📌 Debug mode enabled - check console for detailed logs")
-    print("📍 Server will start at: http://localhost:7860")
-    print("📍 Or access via: http://0.0.0.0:7860")
+    # Get port from environment variable or use default
+    import os
+    port = int(os.getenv("GRADIO_PORT", "7860"))
+    host = os.getenv("GRADIO_HOST", "0.0.0.0")
+    
+    print(f"📍 Server will start at: http://localhost:{port}")
+    print(f"📍 Or access via: http://{host}:{port}")
     print("="*60 + "\n")
     
     try:
         demo.launch(
             share=False,
-            server_name="0.0.0.0",
-            server_port=7860,
+            server_name=host,
+            server_port=port,
             debug=True  # Enable debug mode
         )
     except Exception as e:
