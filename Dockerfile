@@ -16,15 +16,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY pyproject.toml ./
 COPY src/ ./src/
 
-# Create virtual environment and install dependencies
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
-
-# Upgrade pip and install dependencies (non-editable for production)
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
-    pip install --no-cache-dir .
+    pip install --no-cache-dir --prefix=/install .
 
-# Stage 2: Runtime - Minimal production image
+# Stage 2: Runtime
 FROM python:3.12-slim
 
 # Set metadata
@@ -40,34 +35,33 @@ RUN groupadd -r appuser && useradd -r -g appuser -u 1000 appuser && \
     mkdir -p /app/exports && \
     chown -R appuser:appuser /app
 
-# Copy virtual environment from builder
-COPY --from=builder /opt/venv /opt/venv
+# Copy installed packages from builder
+COPY --from=builder /install /usr/local
 
-# Copy application code
-COPY --chown=appuser:appuser src/ ./src/
-COPY --chown=appuser:appuser gradio_app.py ./
-COPY --chown=appuser:appuser start_ui.sh ./
-
-# Make start script executable
-RUN chmod +x start_ui.sh
-
-# Set environment variables
+# Set environment variables with defaults
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app \
     GRADIO_HOST=0.0.0.0 \
-    GRADIO_PORT=7860
+    GRADIO_PORT=8080 \
+    # Default environment variables (override with --env-file or -e)
+    AXIS_API_BASE_URL="https://api.axis.com/prisma" \
+    AXIS_API_KEY="your-api-key-here" \
+    ENABLE_LANGFUSE="false"
+
+# Declare volumes for persistent data (optional mounting)
+VOLUME ["/app/feedback", "/app/exports"]
 
 # Switch to non-root user
 USER appuser
 
 # Expose Gradio port
-EXPOSE 7860
+EXPOSE 8080
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:7860').read()" || exit 1
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080').read()" || exit 1
 
 # Set entrypoint
-ENTRYPOINT ["./start_ui.sh"]
+ENTRYPOINT ["sh", "./start_ui.sh"]

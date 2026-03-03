@@ -641,7 +641,7 @@ if __name__ == "__main__":
     print("📌 Debug mode enabled - check console for detailed logs")
     # Get port from environment variable or use default
     import os
-    port = int(os.getenv("GRADIO_PORT", "7860"))
+    port = int(os.getenv("GRADIO_PORT", "8080"))
     host = os.getenv("GRADIO_HOST", "0.0.0.0")
     
     print(f"📍 Server will start at: http://localhost:{port}")
