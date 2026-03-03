@@ -113,8 +113,7 @@ def property_agent(state: AgentState) -> Command:
             "result": final_answer
         }],
     }
-    
-    print_agent_state(updated_state)
+    print(f"[property_agent] completed task {task_id} with result: {final_answer}")
 
     return Command(
         goto="orchestrator_agent",  

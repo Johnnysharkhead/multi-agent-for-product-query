@@ -1,6 +1,6 @@
 """
 Enhanced Gradio UI for testing the multi-agent workflow.
-Features: Modern UI, detailed logs, user feedback system, log export.
+Features: Modern UI, detailed logs, user feedback system, log export, real-time streaming.
 """
 
 import gradio as gr
@@ -8,6 +8,7 @@ import json
 import io
 import sys
 import os
+import time
 from datetime import datetime
 from pathlib import Path
 from axis_pia_project.graph_workflow import create_agent_graph
@@ -103,8 +104,147 @@ def process_query(message):
     return final_answer, detailed_logs, message
 
 
-def export_logs(logs, question):
-    """Export logs to a file and return the file path."""
+def process_query_stream(message):
+    """
+    Stream-enabled version of process_query.
+    Yields real-time updates of logs and answers during processing.
+    
+    Yields:
+        tuple: (answer, logs, question, answer_copy, rating, feedback_status, logs_copy, metadata)
+    """
+    if not message or message.strip() == "":
+        yield "⚠️ Please enter a question", "", "", "", None, "", "", "", {}
+        return
+    
+    # Get current model configuration
+    from axis_pia_project.config.llm_config import LLMConfig
+    reasoning_model = LLMConfig.reasoning_model
+    synthesis_model = LLMConfig.synthesis_model
+    
+    # Set up output capture (while still printing to console)
+    tee_stdout = TeeOutput(sys.stdout)
+    tee_stderr = TeeOutput(sys.stderr)
+    
+    old_stdout, old_stderr = sys.stdout, sys.stderr
+    sys.stdout, sys.stderr = tee_stdout, tee_stderr
+    
+    final_answer = "⏳ Processing your query..."
+    start_time = time.time()
+    last_yield_time = start_time
+    
+    # Metadata to track
+    metadata = {
+        "reasoning_model": reasoning_model,
+        "synthesis_model": synthesis_model,
+        "start_time": start_time,
+        "total_tokens": 0,
+        "elapsed_time": 0
+    }
+    
+    try:
+        print("\n" + "="*60)
+        print(f"📝 User Query: {message}")
+        print(f"Reasoning Model: {reasoning_model}")
+        print(f"Synthesis Model: {synthesis_model}")
+        print("="*60 + "\n")
+        
+        # Initial yield to show processing started
+        initial_logs = tee_stdout.getvalue() + tee_stderr.getvalue()
+        yield (
+            final_answer,
+            initial_logs,
+            message,
+            final_answer,
+            None,
+            "",
+            initial_logs,
+            metadata
+        )
+        
+        # === Streaming workflow logic ===
+        initial_state = create_initial_state(message)
+        
+        # Prepare config with LangFuse callback if enabled
+        invoke_config = {}
+        if hasattr(app, '_langfuse_handler') and app._langfuse_handler:
+            invoke_config = {"callbacks": [app._langfuse_handler]}
+        
+        # Stream the workflow execution
+        for event in app.stream(
+            initial_state,
+            config=invoke_config if invoke_config else None
+        ):
+            # Get current logs
+            current_logs = tee_stdout.getvalue() + tee_stderr.getvalue()
+            
+            # Check if we got a final answer in this event
+            if isinstance(event, dict):
+                for node_name, node_result in event.items():
+                    if isinstance(node_result, dict):
+                        # Check if this node produced a final answer
+                        if 'final_answer' in node_result and node_result['final_answer']:
+                            final_answer = node_result['final_answer']
+                            print(f"\n🎯 Node '{node_name}' produced final answer")
+
+            
+            # Throttle yields to avoid overwhelming the UI (max 10 updates per second)
+            current_time = time.time()
+            if current_time - last_yield_time >= 0.1:
+                current_logs = tee_stdout.getvalue() + tee_stderr.getvalue()
+                elapsed = current_time - start_time
+                metadata["elapsed_time"] = elapsed
+                last_yield_time = current_time
+                
+                # Yield current state
+                yield (
+                    final_answer,           # answer_output
+                    current_logs,           # logs_output
+                    message,                # current_question
+                    final_answer,           # current_answer
+                    None,                   # current_rating (reset)
+                    "",                     # feedback_status
+                    current_logs,           # current_logs (for export)
+                    metadata                # metadata
+                )
+        
+        # Final state after all nodes complete
+        end_time = time.time()
+        total_elapsed = end_time - start_time
+        metadata["elapsed_time"] = total_elapsed
+        
+        print("\n" + "="*60)
+        print(f"✅ Workflow Complete!")
+        print(f"⏱️ Total Time: {total_elapsed:.2f}s")
+        print("="*60 + "\n")
+        
+    except Exception as e:
+        import traceback
+        print(f"\n❌ Error: {str(e)}")
+        print(traceback.format_exc())
+        final_answer = f"❌ Error: {str(e)}"
+        end_time = time.time()
+        metadata["elapsed_time"] = end_time - start_time
+    
+    finally:
+        # Restore stdout/stderr
+        sys.stdout, sys.stderr = old_stdout, old_stderr
+    
+    # Final yield with complete logs
+    complete_logs = tee_stdout.getvalue() + tee_stderr.getvalue()
+    yield (
+        final_answer,
+        complete_logs,
+        message,
+        final_answer,
+        None,
+        "",
+        complete_logs,
+        metadata
+    )
+
+
+def export_logs(logs, question, metadata=None):
+    """Export logs to a .log file with metadata and return the file path."""
     if not logs or logs.strip() == "":
         return None, "⚠️ No logs to export"
     
@@ -115,15 +255,42 @@ def export_logs(logs, question):
     # Generate filename with timestamp
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     safe_question = "".join(c if c.isalnum() or c in ' -_' else '_' for c in question[:50])
-    filename = f"{export_dir}/logs_{timestamp}_{safe_question}.txt"
+    filename = f"{export_dir}/reasoning_{timestamp}_{safe_question}.log"
     
-    # Write logs to file
+    # Write logs to file with enhanced metadata
     with open(filename, 'w', encoding='utf-8') as f:
-        f.write(f"=" * 60 + "\n")
-        f.write(f"Axis PIA Assistant - Reasoning Log Export\n")
-        f.write(f"Exported: {datetime.now().isoformat()}\n")
+        f.write(f"=" * 80 + "\n")
+        f.write(f"Axis PIA Assistant - Reasoning Process Log\n")
+        f.write(f"=" * 80 + "\n\n")
+        
+        # Export metadata section
+        f.write(f"📋 QUERY INFORMATION\n")
+        f.write(f"{'-' * 80}\n")
         f.write(f"Question: {question}\n")
-        f.write(f"=" * 60 + "\n\n")
+        f.write(f"Exported: {datetime.now().isoformat()}\n\n")
+        
+        if metadata:
+            f.write(f"⚙️ MODEL CONFIGURATION\n")
+            f.write(f"{'-' * 80}\n")
+            f.write(f"Reasoning Model: {metadata.get('reasoning_model', 'N/A')}\n")
+            f.write(f"Synthesis Model: {metadata.get('synthesis_model', 'N/A')}\n\n")
+            
+            f.write(f"📊 PERFORMANCE METRICS\n")
+            f.write(f"{'-' * 80}\n")
+            elapsed = metadata.get('elapsed_time', 0)
+            f.write(f"Total Processing Time: {elapsed:.2f}s ({elapsed/60:.2f} min)\n")
+            
+            total_tokens = metadata.get('total_tokens', 0)
+            if total_tokens > 0:
+                f.write(f"Total Tokens Used: {total_tokens:,}\n")
+                f.write(f"Average Tokens/Second: {total_tokens/elapsed:.1f}\n")
+            else:
+                f.write(f"Total Tokens Used: Not available (enable LangFuse for token tracking)\n")
+            f.write("\n")
+        
+        f.write(f"{'=' * 80}\n")
+        f.write(f"DETAILED REASONING PROCESS\n")
+        f.write(f"{'=' * 80}\n\n")
         f.write(logs)
     
     return filename, f"✅ Logs exported to: {filename}"
@@ -343,11 +510,12 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 export_btn = gr.Button("📥 Export Logs", size="sm")
                 export_status = gr.Markdown("")
     
-    # Hidden state to track current Q&A, rating, and logs
+    # Hidden state to track current Q&A, rating, logs, and metadata
     current_question = gr.State("")
     current_answer = gr.State("")
     current_rating = gr.State(None)
     current_logs = gr.State("")
+    current_metadata = gr.State({})
     
     # Event handlers
     def set_example(text):
@@ -393,37 +561,39 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         outputs=question_input
     )
     
-    # Main submission
-    def handle_submit(question):
+    # Main submission with streaming
+    def handle_submit_stream(question):
+        """Stream-enabled handler that yields real-time updates."""
         if not question or question.strip() == "":
-            return "⚠️ Please enter a question", "", "", "", "", None, "", ""
+            yield "⚠️ Please enter a question", "", "", "", None, "", "", {}
+            return
         
-        answer, logs, q = process_query(question)
-        # Returns: answer_output, logs_output, current_question, current_answer, current_rating, feedback_status, current_logs
-        return answer, logs, q, answer, None, "", logs
+        # Use the streaming version of process_query
+        for update in process_query_stream(question):
+            yield update
     
     submit_btn.click(
-        fn=handle_submit,
+        fn=handle_submit_stream,
         inputs=[question_input],
-        outputs=[answer_output, logs_output, current_question, current_answer, current_rating, feedback_status, current_logs]
+        outputs=[answer_output, logs_output, current_question, current_answer, current_rating, feedback_status, current_logs, current_metadata]
     )
     
     question_input.submit(
-        fn=handle_submit,
+        fn=handle_submit_stream,
         inputs=[question_input],
-        outputs=[answer_output, logs_output, current_question, current_answer, current_rating, feedback_status, current_logs]
+        outputs=[answer_output, logs_output, current_question, current_answer, current_rating, feedback_status, current_logs, current_metadata]
     )
     
     # Export logs handler
-    def handle_export(logs, question):
+    def handle_export(logs, question, metadata):
         if not logs or logs.strip() == "" or logs.startswith("# Logs will appear"):
             return "⚠️ No logs to export. Please ask a question first."
-        filepath, status = export_logs(logs, question)
+        filepath, status = export_logs(logs, question, metadata)
         return status
     
     export_btn.click(
         fn=handle_export,
-        inputs=[current_logs, current_question],
+        inputs=[current_logs, current_question, current_metadata],
         outputs=[export_status]
     )
     

@@ -29,6 +29,8 @@ def orchestrator_agent(state:AgentState) -> Command:
         HumanMessage(content=user_input)
     ])
 
+    separator = "=" * 80
+    print(f"\n{separator}")
     print(f"\n🔄 Current Phase: {state['current_phase']}") # intitialize with "planning" phase in the beginning
 
     if state["current_phase"] == "planning":
@@ -84,7 +86,8 @@ def handle_executing(state: AgentState) -> Command:
                 task.status = "completed"
                 pending_tasks.remove(task)  
                 break
-
+    
+    print_agent_state(state) # print the current state of the orchestrator agent for monitoring
 
     # find out the first pending task which has all dependencies met (which means all the tasks in depends_on list are in the completed_tasks_results dict), and return the agent name to execute this task.  
     next_task = get_next_task(pending_tasks, state["completed_tasks_id_and_results"]) 

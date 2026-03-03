@@ -17,7 +17,7 @@ def itemId_extraction_agent(state: AgentState) -> Command:
     """
     
     llm = LLMConfig.get_reasoning_llm()
-    
+
     llm_with_tools = llm.bind_tools([api_query_base_on_name])
     
     system_message = load_prompt("itemId_extraction/system.md")
@@ -94,8 +94,6 @@ def itemId_extraction_agent(state: AgentState) -> Command:
         "item_id": relevant_id_list if relevant_id_list else None
     }
     
-    print_agent_state(updated_state)
-
     return Command(
         goto="orchestrator_agent",  
         update={
