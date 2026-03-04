@@ -72,8 +72,6 @@ class LangFuseConfig:
 
 # Global LangFuse configuration instance
 
-#当模块被导入时，LangFuseConfig() 会立即执行，读取环境变量并进行配置验证。
-#如果配置正确，langfuse_config 将成为一个全局可用的配置对象，应用程序中的其他部分可以通过导入LangFuseConfig类中的get_langfuse_handler 函数来获取预配置的 LangFuse 回调处理器。
 langfuse_config = LangFuseConfig()
 
 

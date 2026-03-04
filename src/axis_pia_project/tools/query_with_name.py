@@ -162,20 +162,3 @@ class itemIdFetcher:
         self.session.close()
 
 
-"""
-def main():
-    
-    item_name = "M5000"
-    
-    print(f"{'='*60}")
-    print(f"Testing query for: {item_name}")
-    print('='*60)
-    result = api_query_base_on_name.invoke({"item_name": item_name})
-    print(f"\n{'='*60}")
-    print(f"The first itemId of '{item_name}' is: {result}")
-    print('='*60)
-
-
-if __name__ == "__main__":
-    main()
-"""

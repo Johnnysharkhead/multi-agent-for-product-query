@@ -23,7 +23,7 @@ def main():
         invoke_config = {} # Initialize an empty config dictionary for the invoke method
 
         if app._langfuse_handler:
-            invoke_config = {"callbacks": [app._langfuse_handler]} #字典的值: 包含一个 CallbackHandler 对象的列表
+            invoke_config = {"callbacks": [app._langfuse_handler]} #the value of the "callbacks" key is a list of callback handlers, and we pass the LangFuse handler in this list if it's enabled. This way, all nodes in the workflow can use this handler for monitoring their execution in the LangFuse dashboard.
 
 
         # Invoke the agent graph with optional LangFuse monitoring

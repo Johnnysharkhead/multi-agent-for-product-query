@@ -76,10 +76,11 @@ def handle_executing(state: AgentState) -> Command:
     
     pending_tasks = state.get("pending_tasks", []) # comes from the output of the planning phase, which is stored in the AgentState to pass information among nodes. It is a list of tasks needed to complete the user query, and each task includes the agent to execute, the input for the agent, and the dependencies on other tasks.
 
-    # 如果有刚完成的任务，更新其status
+    # if a task is completed, mark it as completed
+    # current_task_id would be None for the first executing phase
     current_task_id = state.get("current_task_id")
 
-    # (第一次执行时current_task_id是None)
+
     if current_task_id is not None:
         for task in pending_tasks:
             if task.task_id == current_task_id:
@@ -101,8 +102,8 @@ def handle_executing(state: AgentState) -> Command:
             goto="orchestrator_agent", 
             update={
                 "current_phase": "synthesizing",
-                "current_task_id": None,  # 清空当前任务ID
-                "pending_tasks": pending_tasks  # 更新任务列表状态
+                "current_task_id": None,  # empty this list
+                "pending_tasks": pending_tasks  # it should be zero
             }
         )
 
@@ -120,27 +121,30 @@ def handle_executing(state: AgentState) -> Command:
     print(f"   Input: {enriched_input[:1000]}..." if len(enriched_input) > 1000 else f"   Input: {enriched_input}")
  
     return Command(
-        goto = worker_mapping[next_task.agent_choose],  # Task是Pydantic model，用属性访问
+        goto = worker_mapping[next_task.agent_choose],  
+
         update={
             "current_task_id": next_task.task_id,
             "current_task_input": enriched_input,
-            "pending_tasks": pending_tasks  # 更新任务列表，此时已经删除了已完成的任务
+            "pending_tasks": pending_tasks  # update this list and now the completed task is deleted
         }
     )
 
 
 # pick up the most upcoming task which is ready to execute (the dependencies are all met)
 def get_next_task(tasks:list[Task], completed_results:list[dict]) -> Optional[Task]:
-    completed_ids = {t["task_id"] for t in completed_results}  # 用set更高效
+
+    completed_ids = {t["task_id"] for t in completed_results}  
     for task in tasks:
-        if task.status == "pending":  # Task是Pydantic model，用属性访问
+        if task.status == "pending":  
             if all(dep_id in completed_ids for dep_id in task.depends_on):
                 return task
     return None
 
 
 
-# 将依赖任务的结果整合到 current_task_input 中传递给 worker
+# put all the dependency results into the current_task_input for the worker agent
+# this can provide more context information for the worker to perform better
 def build_enriched_task_input(task: Task, completed_results: list[dict]) -> str:
 
     base_input = task.input  

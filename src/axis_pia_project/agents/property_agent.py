@@ -104,14 +104,14 @@ def property_agent(state: AgentState) -> Command:
                 # no matter what the tool result is, we append it to the messages as a ToolMessage, which will be visible to the LLM in the next iteration. This way, the LLM can use the tool result to reason and decide what to do next, whether it's asking for another clarification, calling another tool, or producing the final answer.
                 internal_messages.append(
                     ToolMessage(
-                        content = str(tool_result), #这里包含了用户添加的问题
+                        content = str(tool_result), #here we include the tool result into the message content
                         tool_call_id = tool_call["id"])
                 )
             
             print(f"\n")
 
 
-    # 达到MAX_ITERATIONS
+    # reach the maximum iteration but still no final answer
     if final_answer is None:
         final_answer = "Sorry, I am not able to retrieve property information after maximum iterations."
     
