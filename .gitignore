@@ -26,8 +26,6 @@ venv/
 ENV/
 env/
 
-# Environment Variables
-.env
 
 # IDE
 .vscode/
@@ -39,3 +37,15 @@ env/
 # OS
 .DS_Store
 Thumbs.db
+
+# Project data and test folders
+src/api-call-test/
+data/
+.specstory/
+
+# UI feedback data
+user_feedback.json
+feedback/
+
+# Deployment
+out/

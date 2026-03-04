@@ -6,13 +6,38 @@ from langchain_openai import ChatOpenAI
 
 # Load environment variables
 load_dotenv()
+        
+class LLMConfig:
 
-# Initialize LangChain ChatOpenAI for LangGraph agents
-# This wraps the Axis API in a LangChain-compatible interface
-llm_from_axis = ChatOpenAI(
-    model="prisma_gemini_pro",
-    base_url="https://api-dev.ai.auth.axis.cloud/v1",  # Changed from openai_api_base
-    api_key = os.getenv("AXIS_DEV_API_KEY"),  # Changed from openai_api_key
-    temperature=0.1,
-    max_tokens=300
-)
+    reasoning_model = "prisma_gemini_pro"
+    synthesis_model = "prisma_gemini_pro"
+
+    base_config = {
+        "base_url": "https://api-dev.ai.auth.axis.cloud/v1",
+        "api_key": os.getenv("AXIS_DEV_API_KEY"),
+        "max_tokens": 2048
+    }
+    
+    @classmethod
+    def get_reasoning_llm(cls):
+        return ChatOpenAI(
+            model=cls.reasoning_model,
+            temperature=0.1,
+            **cls.base_config
+        )
+    
+    @classmethod
+    def get_synthesis_llm(cls):
+        return ChatOpenAI(
+            model=cls.synthesis_model,
+            temperature=0.3,
+            **cls.base_config
+        )
+    
+    @classmethod
+    def set_reasoning_model(cls, model_name):
+        cls.reasoning_model = model_name
+    
+    @classmethod
+    def set_synthesis_model(cls, model_name):
+        cls.synthesis_model = model_name

@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific
+src/api-call-test/
+data/
+.specstory/
+journals/
+test/
+exports/
+
+# Generated files
+user_feedback.json
+feedback/
+*.pyc
+
+# Documentation
+README.md
+*.md
+
+# But include all .md files in src/ directory (prompts)
+!src/**/*.md
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.dockerignore
