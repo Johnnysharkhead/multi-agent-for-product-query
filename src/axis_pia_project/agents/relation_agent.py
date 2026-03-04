@@ -15,7 +15,7 @@ from ..prompts import load_prompt
 def relation_agent(state: AgentState) -> Command:
     """
     Retrieve relationship information for Axis products.
-    Handles: compatible accessories, implicit compatibility, and product lifecycle (replacements).
+    Handles: compatible accessories, implicit compatibility, and replacements.
     """
     
     llm = LLMConfig.get_reasoning_llm()

@@ -32,8 +32,8 @@ WORKDIR /app
 
 # Create non-root user for security
 RUN groupadd -r appuser && useradd -r -g appuser -u 1000 appuser && \
-    mkdir -p /app/exports && \
-    chown -R appuser:appuser /app
+    mkdir -p /data/exports /data/feedback && \
+    chown -R appuser:appuser /app /data
 
 # Copy installed packages from builder
 COPY --from=builder /install /usr/local
@@ -45,13 +45,12 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONPATH=/app \
     GRADIO_HOST=0.0.0.0 \
     GRADIO_PORT=8080 \
-    # Default environment variables (override with --env-file or -e)
-    AXIS_API_BASE_URL="https://api.axis.com/prisma" \
-    AXIS_API_KEY="your-api-key-here" \
-    ENABLE_LANGFUSE="false"
+    # Persistent data directories
+    EXPORTS_DIR="/data/exports" \
+    FEEDBACK_DIR="/data/feedback" 
 
-# Declare volumes for persistent data (optional mounting)
-VOLUME ["/app/feedback", "/app/exports"]
+# Declare volume for persistent data (mount this in Kubernetes)
+VOLUME ["/data"]
 
 # Switch to non-root user
 USER appuser

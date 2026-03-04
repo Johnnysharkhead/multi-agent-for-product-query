@@ -249,7 +249,7 @@ def export_logs(logs, question, metadata=None):
         return None, "⚠️ No logs to export"
     
     # Create exports directory if it doesn't exist
-    export_dir = "exports"
+    export_dir = os.getenv("EXPORTS_DIR", "/data/exports")
     os.makedirs(export_dir, exist_ok=True)
     
     # Generate filename with timestamp
@@ -298,9 +298,9 @@ def export_logs(logs, question, metadata=None):
 
 def save_feedback(question, answer, rating, comment):
     """Save user feedback to a JSON file."""
-    # Use feedback directory for better organization
-    feedback_dir = Path("feedback")
-    feedback_dir.mkdir(exist_ok=True)
+
+    feedback_dir = Path(os.getenv("FEEDBACK_DIR", "/data/feedback"))
+    feedback_dir.mkdir(exist_ok=True, parents=True)
     feedback_file = feedback_dir / "user_feedback.json"
     
     feedback_entry = {
