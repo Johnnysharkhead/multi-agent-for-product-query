@@ -48,3 +48,6 @@ exports/
 # UI feedback data
 user_feedback.json
 feedback/
+
+# Deployment
+out/

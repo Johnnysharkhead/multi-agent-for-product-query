@@ -30,27 +30,23 @@ LABEL version="0.1.0"
 # Set working directory
 WORKDIR /app
 
+COPY gradio_app.py ./
+COPY start_ui.sh ./
+
 # Create non-root user for security
 RUN groupadd -r appuser && useradd -r -g appuser -u 1000 appuser && \
-    mkdir -p /data/exports /data/feedback && \
-    chown -R appuser:appuser /app /data
+    mkdir -p /app/exports && \
+    chown -R appuser:appuser /app
 
 # Copy installed packages from builder
 COPY --from=builder /install /usr/local
 
-# Set environment variables with defaults
-ENV PATH="/opt/venv/bin:$PATH" \
-    PYTHONUNBUFFERED=1 \
+# Set environment variables
+ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app \
     GRADIO_HOST=0.0.0.0 \
-    GRADIO_PORT=8080 \
-    # Persistent data directories
-    EXPORTS_DIR="/data/exports" \
-    FEEDBACK_DIR="/data/feedback" 
-
-# Declare volume for persistent data (mount this in Kubernetes)
-VOLUME ["/data"]
+    GRADIO_PORT=8080
 
 # Switch to non-root user
 USER appuser
@@ -63,4 +59,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080').read()" || exit 1
 
 # Set entrypoint
-ENTRYPOINT ["sh", "./start_ui.sh"]
+ENTRYPOINT ["/app/start_ui.sh"]

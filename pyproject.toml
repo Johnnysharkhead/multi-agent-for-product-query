@@ -6,7 +6,6 @@ build-backend = "setuptools.build_meta"
 name = "axis-pia-project"
 version = "0.1.0"
 description = "LangGraph-based router with calculator and email agents"
-readme = "README.md"
 requires-python = ">=3.12"
 
 dependencies = [
