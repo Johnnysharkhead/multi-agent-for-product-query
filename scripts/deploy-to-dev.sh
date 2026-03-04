@@ -5,15 +5,13 @@ PARENT_DIR="$(dirname "${BASE}")"
 
 DEFAULT_NAMESPACE="infosys-ai-1"
 APP_NAME="ai-pia-agent"
-OPERATION="$2"
+OPERATION="$1"
 
 if ! (kubectl config current-context &>/dev/null); then
   echo "$SCRIPT_NAME: Not logged in to the cluster, login and retry"
   exit 1
 fi
 
-FLUX_CD_DEPLOYMENT="false"
-ENV="lab"
 OUTPUT_DIR="$BASE/out"
 CURRENT_CLUSTER=$(kubectl config current-context)
 
@@ -46,7 +44,7 @@ common() {
   local FILES_PROCESSED=0
 
   # Iterate over all YAML files in the specified K8S_DIR
-  for FILE in "$BASE"/*.yaml; do
+  for FILE in "$BASE"/deployment/*.yaml; do
     if [[ -f "$FILE" ]]; then
       FILENAME=$(basename "$FILE")
       local OUTPUT_FILE="$OUTPUT_DIR/${FILENAME}"
@@ -61,7 +59,7 @@ common() {
   done
 
   if [ "$FILES_PROCESSED" -eq 0 ]; then
-    echo "$SCRIPT_NAME: No YAML files found or processed in $K8S_DIR."
+    echo "$SCRIPT_NAME: No YAML files found or processed in $BASE."
     exit 1
   fi
 }
@@ -69,11 +67,11 @@ common() {
 apply() {
   echo "--- Deployment Preparation ---"
   echo "Kubernetes configurations for '$APP_NAME' have been processed into '$OUTPUT_DIR'."
-  echo "Using fluxcd deployment value: $FLUX_CD_DEPLOYMENT can be set to true by the flag --fluxcd"
   kubectl apply -f "$OUTPUT_DIR" --wait=true -n "${NAMESPACE}"
 }
 
 if [ "$OPERATION" = "apply" ]; then
+  common
   apply
 else
   echo "$SCRIPT_NAME: Invalid operation: $OPERATION"

@@ -18,7 +18,7 @@ echo "  Version Variable: ${VERSION_VARIABLE_NAME}"
 echo "  Build standing dir: ${BASE}"
 
 # Replace 'path/to/your/generic_push_script.sh' with the actual path to your generic script
-"${BASE}/deployment/docker-push.sh" \
+"${BASE}/scripts/docker-push.sh" \
   "${DOCKER_FULL_IMAGE_NAME}" \
   "${DOCKERFILE_CONTEXT_PATH}" \
   "${ENV_FILE_PATH}" \
