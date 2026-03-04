@@ -51,3 +51,10 @@ spec:
             - containerPort: ${PORT}
               protocol: TCP
               name: http
+          volumeMounts:
+            - name: ${APP_NAME}-storage
+              mountPath: /data
+      volumes:
+        - name: ${APP_NAME}-storage
+          persistentVolumeClaim:
+            claimName: ${APP_NAME}-pv-claim

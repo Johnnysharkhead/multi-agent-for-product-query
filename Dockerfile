@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Copy dependency files and source code for installation
 COPY pyproject.toml ./
+COPY src/ ./src/
 
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
     pip install --no-cache-dir --prefix=/install .
@@ -31,7 +32,6 @@ WORKDIR /app
 
 COPY gradio_app.py ./
 COPY start_ui.sh ./
-COPY src/ ./src/
 
 # Create non-root user for security
 RUN groupadd -r appuser && useradd -r -g appuser -u 1000 appuser && \
@@ -59,4 +59,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8080').read()" || exit 1
 
 # Set entrypoint
-ENTRYPOINT ["sh", "./start_ui.sh"]
+ENTRYPOINT ["/app/start_ui.sh"]
