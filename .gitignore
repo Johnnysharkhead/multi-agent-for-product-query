@@ -42,6 +42,8 @@ Thumbs.db
 src/api-call-test/
 data/
 .specstory/
+.exports/
+exports/
 
 # UI feedback data
 user_feedback.json

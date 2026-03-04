@@ -2,12 +2,15 @@ from langchain_core.messages import AIMessage, SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
+from axis_pia_project.tools.get_property_distinct_value import get_property_distinct_values
+
 from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
 from ..tools import api_query_base_on_itemId
 from ..tools import get_property
 from ..tools import get_property_key
+from ..tools import get_property_distinct_values
 
 from ..prompts import load_prompt
 
@@ -15,11 +18,17 @@ from..utils import print_agent_state
 
 
 def property_agent(state: AgentState) -> Command:
-    """Retrieve property information based on itemId and property key, then return the answer."""
+    """
+    Retrieve property information for Axis products.
+    
+    Capabilities:
+    - Query specific property values for a given itemId and property key
+    - Retrieve all possible values for a property (e.g., all available resolutions)
+    """
     
     llm = LLMConfig.get_reasoning_llm()
         
-    llm_with_tools = llm.bind_tools([api_query_base_on_itemId, get_property_key, get_property]) # bind all tools that might be used in the reasoning process of this agent, which gives the agent the ability to call these tools when needed based on the system prompt and the user query.
+    llm_with_tools = llm.bind_tools([api_query_base_on_itemId, get_property_key, get_property, get_property_distinct_values]) # bind all tools that might be used in the reasoning process of this agent, which gives the agent the ability to call these tools when needed based on the system prompt and the user query.
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -86,6 +95,9 @@ def property_agent(state: AgentState) -> Command:
                 elif tool_call["name"] == "get_property":
                     tool_result = get_property.invoke(tool_call["args"])
 
+                elif tool_call["name"] == "get_property_distinct_values":
+                    tool_result = get_property_distinct_values.invoke(tool_call["args"])
+
                 else:
                     raise ValueError(f"Unexpected tool name: {tool_call['name']}")
 
@@ -113,8 +125,7 @@ def property_agent(state: AgentState) -> Command:
             "result": final_answer
         }],
     }
-    
-    print_agent_state(updated_state)
+    print(f"[property_agent] completed task {task_id} with result: {final_answer}")
 
     return Command(
         goto="orchestrator_agent",  

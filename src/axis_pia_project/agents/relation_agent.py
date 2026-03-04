@@ -15,14 +15,13 @@ from ..prompts import load_prompt
 def relation_agent(state: AgentState) -> Command:
     """
     Retrieve relationship information for Axis products.
-    Handles: compatible accessories, implicit compatibility, and product lifecycle (replacements).
+    Handles: compatible accessories, implicit compatibility, and replacements.
     """
     
     llm = LLMConfig.get_reasoning_llm()
   
     llm_with_tools = llm.bind_tools([api_query_base_on_itemId])
     
-    # 方案A：从orchestrator传递的enriched input获取任务输入（包含依赖任务的结果如itemId）
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
     
@@ -89,8 +88,7 @@ def relation_agent(state: AgentState) -> Command:
         }],
     }
 
-
-    print_agent_state(updated_state)
+    print(f"[relation_agent] completed task {task_id} with result: {final_answer}")
     
     return Command(
         goto="orchestrator_agent", 
