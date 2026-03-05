@@ -23,6 +23,7 @@ def get_product_relations(item_id: str) -> str:
     - Related products in the product ecosystem
 
     Input: itemId (number only, e.g., "58170")
+
     Output: Structured list of all related products with their IDs, names, types, and relationship types
     """
 
@@ -38,26 +39,29 @@ def get_product_relations(item_id: str) -> str:
         return f"Error: {str(e)}"
 
 
-def _format_product_data(item_id: str, data: dict) -> str:
+def _format_product_data(item_id: str, data: list) -> str:
     """Format raw PIA API response into a structured, readable summary."""
     
     sections = []
     
     # === Relations ===
-    relations = data.get("relations", [])
-    if relations:
-        for rel in relations:
+    # The API returns a list directly, not a dict with "relations" key
+    if isinstance(data, list) and data:
+        for rel in data:
             rel_type = rel.get("type", "unknown")
             items = rel.get("items", [])
             if items:
-                rel_lines = [f"[Relation: {rel_type}] (Total: {len(items)}, showing up to 10)"]
-                # find out all relations, that is important!!
+                rel_lines = [f"[Relation: {rel_type}] (Total: {len(items)})"]
+                # Show all relations
                 for item in items:
                     rel_lines.append(f"  - {item.get('name', '?')} (ID: {item.get('id', '?')}, Type: {item.get('type', '?')}, Category: {item.get('category', 'N/A')})")
                 sections.append("\n".join(rel_lines))
-
+                print(f"✓ Found {len(items)} items for relation type: {rel_type}")
     
-    result = f"=== Product Relations for Item {item_id} ===\n" + "\n\n".join(sections)
+    if sections:
+        result = f"=== Product Relations for Item {item_id} ===\n\n" + "\n\n".join(sections)
+    else:
+        result = f"=== Product Relations for Item {item_id} ===\n\nNo relations found."
     
     return result
 
@@ -116,5 +120,3 @@ class APIFetcher:
     
     def close(self):
         self.session.close()
-
-

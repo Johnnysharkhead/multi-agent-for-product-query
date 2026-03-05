@@ -23,6 +23,7 @@ def get_parent_hierarchy(item_id: str) -> str:
     - Product lineage and organizational structure
 
     Input: itemId (number only, e.g., "58170")
+    
     Output: ParentId and full parent hierarchy with IDs, names, and types
     """
 
@@ -55,7 +56,7 @@ def _format_product_data(item_id: str, data: dict) -> str:
         sections.append("\n".join(parent_lines))
     
     
-    result = f"=== The parentId of {item_id} is {parentId} ===\n" + "\n\n The parent hierarchy is:\n".join(sections)
+    result = f"=== The parentId of {item_id} is {parentId} ===\n" + "\n\n Its parent hierarchy is:\n".join(sections)
     
     return result
 
@@ -116,3 +117,9 @@ class APIFetcher:
         self.session.close()
 
 
+def main():
+    item_id = "68003"  # Example itemId for testing
+    print(get_parent_hierarchy(item_id))
+
+if __name__ == "__main__":
+    main()
