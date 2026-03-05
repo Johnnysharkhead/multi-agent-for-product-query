@@ -7,14 +7,12 @@ from axis_pia_project.tools.get_property_distinct_value import get_property_dist
 from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
-from ..tools import api_query_base_on_itemId
+from ..tools import get_parent_hierarchy
 from ..tools import get_property
 from ..tools import get_property_key
 from ..tools import get_property_distinct_values
 
 from ..prompts import load_prompt
-
-from..utils import print_agent_state
 
 
 def property_agent(state: AgentState) -> Command:
@@ -28,7 +26,7 @@ def property_agent(state: AgentState) -> Command:
     
     llm = LLMConfig.get_reasoning_llm()
         
-    llm_with_tools = llm.bind_tools([api_query_base_on_itemId, get_property_key, get_property, get_property_distinct_values]) # bind all tools that might be used in the reasoning process of this agent, which gives the agent the ability to call these tools when needed based on the system prompt and the user query.
+    llm_with_tools = llm.bind_tools([get_parent_hierarchy, get_property_key, get_property, get_property_distinct_values]) # bind all tools that might be used in the reasoning process of this agent, which gives the agent the ability to call these tools when needed based on the system prompt and the user query.
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -86,8 +84,11 @@ def property_agent(state: AgentState) -> Command:
                 print(f"\nThere are {len(response.tool_calls)} tool call(s) in this iteration, now processing the tool call: {tool_call['name']} with arguments: {tool_call['args']}")
                 print(f"[Tool calling...] <<{tool_call['name']}>> with arguments: {tool_call['args']}]\n")
 
-                if tool_call["name"] == "api_query_base_on_itemId":
-                    tool_result = api_query_base_on_itemId.invoke(tool_call["args"])
+                if tool_call["name"] == "get_basic_product_info":
+                    tool_result = get_basic_product_info.invoke(tool_call["args"])
+                
+                elif tool_call["name"] == "get_parent_hierarchy":
+                    tool_result = get_parent_hierarchy.invoke(tool_call["args"])
                 
                 elif tool_call["name"] == "get_property_key":
                     tool_result = get_property_key.invoke(tool_call["args"])

@@ -13,25 +13,25 @@ import requests
 load_dotenv()
 
 @tool
-def get_property_key(property_wanted: str) -> Dict[str, str]:
+def get_property_key(property_wanted: str) -> str:
 
     """
     The Axis product database contains thousands of properties, but only a subset is relevant for user queries. 
     This tool identifies which property keys are needed to answer a specific question about a product.
     
     **Input:**
-    The name of a property that relevant to a user's question about an Axis product.
+    The name of a property that relevant to a user's question about an Axis product (e.g., "aperture", "resolution", "SOC").
     
     **Output:**
-    A dictionary mapping the original property name to the corresponding property key from the API response.
-    For example, {"SOC": "platform"}
+    A clear response indicating the property key found or an error message.
+    Example: "Property key found: 'aperture' →  Aperture"
     """
 
 
     config = APIConfig(api_key=os.getenv("PIA_GATEWAY_TOKEN"))
     fetcher = PropertyKeyFetcher(config)
 
-    propert_key_list = [] # in some cases, there might be multiple relevant keys for one property name, so we store them in a list and return all of them, which can be used by the next agent to query the property value based on itemId and property key.
+    found_keys = []
         
     try:
 
@@ -39,24 +39,40 @@ def get_property_key(property_wanted: str) -> Dict[str, str]:
 
         for item in result: 
 
-            if property_wanted.lower() in item.get("propertyName", "").lower(): # check if the property_wanted is a substring of the property name in the result, which can help with the matching when there are multiple relevant keys
+            property_name = item.get("propertyName", "")
+            property_key = item.get("propertyKey", "")
+            
+            # Check if the property_wanted is a substring of the property name (case-insensitive)
+            if property_wanted.lower() in property_name.lower():
                 
-                print(f"Found relevant property key: {property_wanted.get('propertyName')} : {property_wanted.get('propertyKey')}")
-
-                propert_key_found = {property_wanted: item.get("propertyKey")}
-
-                propert_key_list.append(propert_key_found)
+                print(f"✓ Found match: '{property_name}' →  property key: '{property_key}'")
                 
-        if propert_key_list:
-            return {"property_wanted": propert_key_list}
+                found_keys.append({
+                    "property_name": property_name,
+                    "property_key": property_key
+                })
+                
+        if found_keys:
+            # Return a clear, structured response
+            if len(found_keys) == 1:
+                key_info = found_keys[0]
+                return f"✓ Property key found for '{property_wanted}':\n  - Property name: {key_info['property_name']}\n  - Property key: {key_info['property_key']}\n\nUse this property key '{key_info['property_key']}' in get_property() calls."
+            else:
+                response = f"✓ Found {len(found_keys)} matching property keys for '{property_wanted}':\n"
+                for idx, key_info in enumerate(found_keys, 1):
+                    response += f"\n{idx}. {key_info['property_name']} → property key: '{key_info['property_key']}'"
+                response += f"\n\nUse the most relevant property key in get_property() calls."
+                return response
         
         else:
-            print(f"Property '{property_wanted}' not found in the propert key retrieval result")
-            return {"property_wanted": "Error: No Property key found"}
+            print(f"✗ Property '{property_wanted}' not found in the property key database")
+            return f"✗ Error: No property key found for '{property_wanted}'. The property might not exist in the database or might be spelled differently. Try a different property name or check the user's query."
     
 
     except Exception as e:
-        return {"property_wanted": f"Error: {str(e)}"}
+        error_msg = f"✗ Error while fetching property key: {str(e)}"
+        print(error_msg)
+        return error_msg
     
     finally:
         fetcher.close()
@@ -128,9 +144,6 @@ class PropertyKeyFetcher:
 
                 data = response.json()
 
-                
-                #if isinstance(data, list):
-                    #print(f"  → There are {len(data)} properties in total.")
 
                 return data # return the result if the API call is successful
             

@@ -18,17 +18,6 @@ from ..utils import print_agent_state
 def orchestrator_agent(state:AgentState) -> Command:
     """Orchestrator agent to manage the overall process and coordinate other agents."""
 
-    llm = LLMConfig.get_reasoning_llm().with_structured_output(OrchestratorDecision) # the output of the orchestrator agent in the planning phase is defined by the OrchestratorDecision pydantic model, which includes the list of tasks needed to complete the user query and the reasoning for monitoring purposes.
-    
-    system_message = load_prompt("orchestrator/system.md")
-    
-    user_input = state["messages"][-1].content
-
-    response = llm.invoke([
-        SystemMessage(content=system_message),
-        HumanMessage(content=user_input)
-    ])
-
     separator = "=" * 80
     print(f"\n{separator}")
     print(f"\n🔄 Current Phase: {state['current_phase']}") # intitialize with "planning" phase in the beginning
@@ -87,6 +76,7 @@ def handle_executing(state: AgentState) -> Command:
                 task.status = "completed"
                 pending_tasks.remove(task)  
                 break
+    
     
     print_agent_state(state) # print the current state of the orchestrator agent for monitoring
 

@@ -13,13 +13,17 @@ import requests
 load_dotenv()
 
 @tool
-def api_query_base_on_itemId(item_id: str) -> str:
+def get_parent_hierarchy(item_id: str) -> str:
     """
-    Query comprehensive product information from the PIA API based on itemId.
+    Query parent hierarchy and parentId from PIA API for a given product.
 
-    Input: itemId of the item, only number nothing else (e.g., "58170")
-    
-    Output: A structured summary of the product including basic info, relations (compatible/implicitlycompatible/replaces/replacedby), parent hierarchy, and version info.
+    Use this tool when you need to find:
+    - The direct parent ID of a product (parentId)
+    - The complete parent chain/hierarchy (e.g., product family → product series → specific model)
+    - Product lineage and organizational structure
+
+    Input: itemId (number only, e.g., "58170")
+    Output: ParentId and full parent hierarchy with IDs, names, and types
     """
 
     config = APIConfig(api_key=os.getenv("PIA_GATEWAY_TOKEN"))
@@ -39,21 +43,11 @@ def _format_product_data(item_id: str, data: dict) -> str:
     
     sections = []
     
-    # === Basic Info ===
-    basic = (
-        f"[Basic Info]\n"
-        f"  Item ID: {data.get('id', 'N/A')}\n"
-        f"  Name: {data.get('name', 'N/A')}\n"
-        f"  Type: {data.get('type', 'N/A')}\n"
-        f"  Category: {data.get('category', 'N/A')}\n"
-        f"  State: {data.get('state', 'N/A')}\n"
-        f"  External: {data.get('external', 'N/A')}\n"
-        f"  Created: {data.get('created', 'N/A')}"
-    )
-    sections.append(basic)
-    
     # === Parent Hierarchy ===
+    parentId = data.get("parentId")
+
     parents = data.get("parents", [])
+
     if parents:
         parent_lines = ["[Parent Hierarchy]"]
         for p in parents:
@@ -61,29 +55,7 @@ def _format_product_data(item_id: str, data: dict) -> str:
         sections.append("\n".join(parent_lines))
     
     
-    # === Relations ===
-    relations = data.get("relations", [])
-    if relations:
-        for rel in relations:
-            rel_type = rel.get("type", "unknown")
-            items = rel.get("items", [])
-            if items:
-                rel_lines = [f"[Relation: {rel_type}] (Total: {len(items)}, showing up to 10)"]
-                # find out all relations, that is important!!
-                for item in items:
-                    rel_lines.append(f"  - {item.get('name', '?')} (ID: {item.get('id', '?')}, Type: {item.get('type', '?')}, Category: {item.get('category', 'N/A')})")
-                sections.append("\n".join(rel_lines))
-
-
-    # === Versions ===
-    versions = data.get("versions", [])
-    if versions:
-        ver_lines = [f"[Versions] (Total: {len(versions)})"]
-        for ver in versions[:10]:
-            ver_lines.append(f"  - Part No: {ver.get('partno', '?')}, Region: {ver.get('versions', '?')}")
-        sections.append("\n".join(ver_lines))
-    
-    result = f"=== Product Data for Item {item_id} ===\n" + "\n\n".join(sections)
+    result = f"=== The parentId of {item_id} is {parentId} ===\n" + "\n\n The parent hierarchy is:\n".join(sections)
     
     return result
 

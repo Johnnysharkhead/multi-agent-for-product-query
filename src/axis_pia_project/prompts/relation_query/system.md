@@ -44,11 +44,11 @@ You will receive:
 Goal: Find all compatible accessories for a product
 
 Strategy:
-1. Query itemId with api_query_base_on_itemId
-2. Extract [Relations] section
-3. Collect BOTH "compatible" AND "implicitlycompatible" items
-4. Merge and deduplicate by itemId
-5. Group results by category (mounts, housings, power, etc.)
+1. Query itemId with get_product_relations to fetch all relationship data
+2. Extract compatible and implicitlycompatible relations
+3. Merge and deduplicate by itemId
+4. Group results by category (mounts, housings, power, etc.)
+5. Optionally use get_basic_product_info or get_parent_hierarchy for additional context
 ```
 
 ### 2. Replacement Query (Lifecycle)
@@ -56,9 +56,9 @@ Strategy:
 Goal: Find what replaced this product OR what this product replaced
 
 Strategy:
-1. Query itemId with api_query_base_on_itemId
-2. Check [Relations] for "replaces" or "replacedby"
-3. If found, optionally query the related itemId for more details
+1. Query itemId with get_product_relations
+2. Check for "replaces" or "replacedby" relations
+3. If found, optionally query the related itemId with get_basic_product_info for details
 4. Return the replacement chain
 ```
 
@@ -78,7 +78,9 @@ Strategy:
 
 | Tool | Purpose |
 |------|---------|
-| `api_query_base_on_itemId` | Fetch full product data including [Relations] section |
+| `get_product_relations` | Fetch relationship data (compatible, implicitlyCompatible, replaces, replacedBy) |
+| `get_parent_hierarchy` | Get parentId and parent chain when inheritance analysis is needed |
+| `get_basic_product_info` | Get basic product details (name, type, category) for related items |
 
 ---
 
