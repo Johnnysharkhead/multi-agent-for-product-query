@@ -1,0 +1,74 @@
+specification {
+
+  element user {
+    style {
+      shape person
+    }
+  }
+  element engine
+  element agent
+  element tool
+  element ui
+  element monitoring
+  element component 
+}
+
+model {
+  user = user "User" {
+    description "Inputs Question"
+  }
+
+  ui_layer = ui "UI Layer" {
+    gradio = component "Gradio App" {
+      description "Interactive Testing Interface"
+    }
+  }
+
+  workflow = engine "Workflow Engine" {
+    langgraph = component "LangGraph" {
+      description "State Management"
+    }
+    
+    agents = component "Agents" {
+      orchestrator = agent "Orchestrator Agent"
+      item_extractor = agent "ItemId Extraction Agent"
+      property_agent = agent "Property Agent"
+      relation_agent = agent "Relation Agent"
+    }
+  }
+
+  tools = tool "External API Tools" {
+    api_query = component "API Query Based on Name"
+    get_property = component "Get Property"
+    get_relations = component "Get Product Relations"
+    get_hierarchy = component "Get Parent Hierarchy"
+  }
+
+  langfuse = monitoring "LangFuse" {
+    description "Monitoring Tool"
+  }
+
+  user -> ui_layer.gradio "interacts with"
+  ui_layer.gradio -> workflow.langgraph "initializes"
+  user -> workflow.langgraph "submits question"
+  
+  workflow.langgraph -> workflow.agents.orchestrator "invokes"
+  workflow.agents.orchestrator -> workflow.agents.item_extractor "invokes"
+  workflow.agents.orchestrator -> workflow.agents.property_agent "invokes"
+  workflow.agents.orchestrator -> workflow.agents.relation_agent "invokes"
+
+  workflow.agents.item_extractor -> tools.api_query "calls"
+  workflow.agents.property_agent -> tools.get_property "calls"
+  workflow.agents.relation_agent -> tools.get_relations "calls"
+  workflow.agents.relation_agent -> tools.get_hierarchy "calls"
+
+  workflow.langgraph -> langfuse "monitors"
+}
+
+views {
+  view system_overview {
+    include *
+    include workflow.*
+    include tools.*
+  }
+}
