@@ -7,7 +7,7 @@ from axis_pia_project.utils import print_agent_state
 from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
-from ..tools import api_query_base_on_itemId
+from ..tools import get_product_relations, get_parent_hierarchy
 
 from ..prompts import load_prompt
 
@@ -15,12 +15,12 @@ from ..prompts import load_prompt
 def relation_agent(state: AgentState) -> Command:
     """
     Retrieve relationship information for Axis products.
-    Handles: compatible accessories, implicit compatibility, and replacements.
+    Handles: compatible, implicit compatibility, and replacements.
     """
     
     llm = LLMConfig.get_reasoning_llm()
   
-    llm_with_tools = llm.bind_tools([api_query_base_on_itemId])
+    llm_with_tools = llm.bind_tools([get_product_relations, get_parent_hierarchy])
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -59,8 +59,10 @@ def relation_agent(state: AgentState) -> Command:
             for tool_call in response.tool_calls:
                 print(f"  [Tool calling] {tool_call['name']} with args: {tool_call['args']}")
                 
-                if tool_call["name"] == "api_query_base_on_itemId":
-                    tool_result = api_query_base_on_itemId.invoke(tool_call["args"])
+                if tool_call["name"] == "get_product_relations":
+                    tool_result = get_product_relations.invoke(tool_call["args"])
+                elif tool_call["name"] == "get_parent_hierarchy":
+                    tool_result = get_parent_hierarchy.invoke(tool_call["args"])
                 else:
                     raise ValueError(f"Unexpected tool name: {tool_call['name']}")
                 

@@ -17,10 +17,11 @@ def get_property_distinct_values(property_key: str) -> Dict[str, str]:
 
     """
     This tool retrieves all possible distinct values of a specific property from the PIA API.
+     No itemId or product context is needed for this query, as it returns all distinct values for that property across the entire product database.
     
     **Input:**
     The property key (e.g., "maxVideoResolution", "platform", "sensorType").
-    
+   
     **Output:**
     A list of all possible values that exist for the specified property across all Axis products.
     

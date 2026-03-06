@@ -6,6 +6,7 @@ from typing import Optional
 
 from axis_pia_project.schema.LLM_output_schemas import Task
 from axis_pia_project.schema.LLM_output_schemas import OrchestratorDecision
+from axis_pia_project.schema.LLM_output_schemas import PlanningDecision
 from ..schema import AgentState
 
 from ..config.llm_config import LLMConfig
@@ -17,17 +18,6 @@ from ..utils import print_agent_state
 
 def orchestrator_agent(state:AgentState) -> Command:
     """Orchestrator agent to manage the overall process and coordinate other agents."""
-
-    llm = LLMConfig.get_reasoning_llm().with_structured_output(OrchestratorDecision) # the output of the orchestrator agent in the planning phase is defined by the OrchestratorDecision pydantic model, which includes the list of tasks needed to complete the user query and the reasoning for monitoring purposes.
-    
-    system_message = load_prompt("orchestrator/system.md")
-    
-    user_input = state["messages"][-1].content
-
-    response = llm.invoke([
-        SystemMessage(content=system_message),
-        HumanMessage(content=user_input)
-    ])
 
     separator = "=" * 80
     print(f"\n{separator}")
@@ -47,7 +37,7 @@ def handle_planning(state: AgentState) -> Command:
 
     user_query = state["messages"][-1].content
                          
-    llm = LLMConfig.get_reasoning_llm().with_structured_output(OrchestratorDecision)
+    llm = LLMConfig.get_reasoning_llm().with_structured_output(PlanningDecision)
 
     response = llm.invoke([
         SystemMessage(content=prompt),
@@ -87,6 +77,7 @@ def handle_executing(state: AgentState) -> Command:
                 task.status = "completed"
                 pending_tasks.remove(task)  
                 break
+    
     
     print_agent_state(state) # print the current state of the orchestrator agent for monitoring
 

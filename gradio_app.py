@@ -403,22 +403,18 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         reasoning_model_dropdown = gr.Dropdown(
             label="🤖 Reasoning Model (for agents)",
             choices=[
-                "prisma_default",
+                "prisma_qwen3_coder",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
-                "prisma_g_claude_sonnet_4",
                 "prisma_g_claude_sonnet_4_5",
-                "prisma_g_qwen3_coder",
                 "prisma_gemini",
                 "prisma_gemini_3_flash",
                 "prisma_gemini_3_pro_preview",
-                "prisma_gemini_flash_lite",
                 "prisma_gemini_pro",
                 "prisma_gpt",
-                "prisma_gpt_5_mini",
-                "prisma_qwen3_coder",
+                "prisma_gpt_5_mini"
             ],
-            value="prisma_gemini_pro",
+            value="prisma_g_claude_haiku_4_5",
             interactive=True,
             scale=1
         )
@@ -426,22 +422,18 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         synthesis_model_dropdown = gr.Dropdown(
             label="✨ Synthesis Model (for final answer)",
             choices=[
-                "prisma_default",
+                "prisma_qwen3_coder",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
-                "prisma_g_claude_sonnet_4",
                 "prisma_g_claude_sonnet_4_5",
-                "prisma_g_qwen3_coder",
                 "prisma_gemini",
                 "prisma_gemini_3_flash",
                 "prisma_gemini_3_pro_preview",
-                "prisma_gemini_flash_lite",
                 "prisma_gemini_pro",
                 "prisma_gpt",
-                "prisma_gpt_5_mini",
-                "prisma_qwen3_coder",
+                "prisma_gpt_5_mini"
             ],
-            value="prisma_gemini_pro",
+            value="prisma_qwen3_coder",
             interactive=True,
             scale=1
         )
@@ -455,9 +447,9 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     gr.Markdown("**Quick Examples:**")
     with gr.Row():
         example1 = gr.Button("📷 Resolution of AXIS M5075", size="sm")
-        example2 = gr.Button("🔧 Accessories for Q6074-E", size="sm")
+        example2 = gr.Button("🔧 Is Q6074-E compatible with Q6010-E?", size="sm")
         example3 = gr.Button("🔄 Replacement for M3004-V", size="sm")
-        example4 = gr.Button("⚖️ Compare M5075 vs P3245-V", size="sm")
+        example4 = gr.Button("⚖️ What is the axis M5000 category?", size="sm")
     
     # Main input section
     with gr.Row():
@@ -549,7 +541,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         outputs=question_input
     )
     example2.click(
-        lambda: "What accessories are compatible with Q6074-E?",
+        lambda: "is Q6074-E compatible with Q6010-E?",
         outputs=question_input
     )
     example3.click(
@@ -557,7 +549,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         outputs=question_input
     )
     example4.click(
-        lambda: "Compare the resolution of AXIS M5075 and AXIS P3245-V",
+        lambda: "What is the axis M5000 category?",
         outputs=question_input
     )
     
