@@ -11,16 +11,16 @@ class Task(BaseModel):
     task_id: int = Field(description="current task id, start from 1")
 
     agent_choose: Literal["itemId_agent", "property_agent", "relation_agent"] = Field(
-        description="负责执行此任务的worker agent"
+        description="The worker agent chosen by the orchestrator agent to execute this task. It can be one of the following: itemId_agent, property_agent, relation_agent."
     )
     
-    input: str = Field(description="传递给worker agent的输入描述")
+    input: str = Field(descrition="the input for the worker agent to execute this task.")
 
-    depends_on: list[int] = Field(default=[], description="依赖的task_id列表")
+    depends_on: list[int] = Field(default=[], description="the list of task ids that this task depends on.")
     
-    status: Literal["pending", "completed", "failed"] = Field(default="pending", description="任务状态")
+    status: Literal["pending", "completed", "failed"] = Field(default="pending", description="the status of this task, which can be pending, completed, or failed.")
 
-    result: Optional[str] = Field(default=None, description="任务的输出结果，可作为其他依赖此任务的任务的输入")
+    result: Optional[str] = Field(default=None, description="the output result of this task, which can be used as input for other tasks that depend on it.")
 
 
 
@@ -51,4 +51,20 @@ class OrchestratorDecision(BaseModel):
     final_answer: Optional[str] = Field(
         default=None,
         description="the final answer to the user query. The orchestrator agent will generate the final answer based on the results of all completed tasks and return it to the user."
+    )
+
+
+# Phase-specific model to avoid Pydantic serialization warnings
+class PlanningDecision(BaseModel):
+    """
+    Used only in the planning phase to avoid serialization warnings.
+    Contains only the fields needed for task planning.
+    """
+    
+    reasoning: str = Field(
+        description="Detailed reasoning process for task planning"
+    )
+    
+    tasks_needed: list[Task] = Field(
+        description="List of tasks to execute, with agent assignments and dependencies"
     )

@@ -9,23 +9,21 @@ load_dotenv()
         
 class LLMConfig:
 
-    reasoning_model = "prisma_gemini_pro"
-    synthesis_model = "prisma_gemini_pro"
-
-    seed = 7
+    reasoning_model = "prisma_g_claude_haiku_4_5"
+    synthesis_model = "prisma_g_claude_haiku_4_5"
 
     base_config = {
         "base_url": "https://api-dev.ai.auth.axis.cloud/v1",
         "api_key": os.getenv("AXIS_DEV_API_KEY"),
-        "max_tokens": 2048
+        "max_completion_tokens": 2048
+        # Note: seed parameter removed - not supported by Vertex AI models
     }
     
     @classmethod
     def get_reasoning_llm(cls):
         return ChatOpenAI(
             model=cls.reasoning_model,
-            temperature=0.1,
-            seed = cls.seed,
+            temperature=0.0,  
             **cls.base_config
         )
     
@@ -34,7 +32,6 @@ class LLMConfig:
         return ChatOpenAI(
             model=cls.synthesis_model,
             temperature=0.3,
-            seed = cls.seed,
             **cls.base_config
         )
     

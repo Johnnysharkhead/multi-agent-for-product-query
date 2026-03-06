@@ -6,6 +6,7 @@ from typing import Optional
 
 from axis_pia_project.schema.LLM_output_schemas import Task
 from axis_pia_project.schema.LLM_output_schemas import OrchestratorDecision
+from axis_pia_project.schema.LLM_output_schemas import PlanningDecision
 from ..schema import AgentState
 
 from ..config.llm_config import LLMConfig
@@ -36,7 +37,7 @@ def handle_planning(state: AgentState) -> Command:
 
     user_query = state["messages"][-1].content
                          
-    llm = LLMConfig.get_reasoning_llm().with_structured_output(OrchestratorDecision)
+    llm = LLMConfig.get_reasoning_llm().with_structured_output(PlanningDecision)
 
     response = llm.invoke([
         SystemMessage(content=prompt),
