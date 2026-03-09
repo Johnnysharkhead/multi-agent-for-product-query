@@ -14,7 +14,7 @@ class Task(BaseModel):
         description="The worker agent chosen by the orchestrator agent to execute this task. It can be one of the following: itemId_agent, property_agent, relation_agent."
     )
     
-    input: str = Field(descrition="the input for the worker agent to execute this task.")
+    input: str = Field(description="the input for the worker agent to execute this task.")
 
     depends_on: list[int] = Field(default=[], description="the list of task ids that this task depends on.")
     
