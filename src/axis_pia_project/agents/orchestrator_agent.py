@@ -102,7 +102,8 @@ def handle_executing(state: AgentState) -> Command:
     worker_mapping = {
         "itemId_agent": "itemId_extraction_agent",
         "property_agent": "property_query_agent",
-        "relation_agent": "relation_agent"
+        "relation_agent": "relation_agent",
+        "children_agent": "children_agent"
     }
     
    

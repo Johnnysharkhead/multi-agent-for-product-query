@@ -42,10 +42,11 @@ Find out if requested property at the current given ItemId:
 
 | Tool | Purpose |
 |------|---------|
-| `get_property_key` | Convert user-friendly propert name → property key (e.g., "resolution" → "maxVideoResolution") |
-| `get_property` | Get property value for (itemId, propertyKey) |
-| `get_property_distinct_value` | all possible distinct values of a specific property (query without any itemId. e.g., How many resolution do we have)
-| `get_parent_hierarchy` | Get parentId and full parent chain for inheritance lookup |
+| `get_all_properties` | **PREFERRED for comprehensive queries** - Get ALL properties and their values for a given itemId in one call. Use when user asks for "all specs", "complete specifications", or when you need to check multiple properties. |
+| `get_property_key` | Convert user-friendly property name → property key (e.g., "resolution" → "maxVideoResolution") |
+| `get_property` | Get specific property value for (itemId, propertyKey). Use for targeted single-property queries. |
+| `get_property_distinct_values` | Get all possible distinct values of a specific property across all products (no itemId needed, e.g., "How many resolutions are available?") |
+| `get_parent_hierarchy` | Get parentId and full parent chain for inheritance lookup when property is missing at current level |
 
 
 
@@ -55,10 +56,23 @@ Find out if requested property at the current given ItemId:
 
 **IMPORTANT: Each tool call is expensive. Cache results and avoid redundant calls.**
 
-### Standard Property Query Workflow
+### Strategy Selection
+
+**Use `get_all_properties` when:**
+- User asks for "all specifications", "complete specs", "full details"
+- You need to check/filter multiple properties (>2 properties)
+- User wants to compare multiple attributes at once
+- You're doing exploratory analysis
+
+**Use targeted `get_property` calls when:**
+- User asks for ONE specific property
+- You know exactly which property key you need
+- Performance is critical and you only need minimal data
+
+### Standard Property Query Workflow (for specific properties)
 
 1. **Map property name to property key** (ONE TIME ONLY)
-   - Use `get_property_key` to get the exact propert key
+   - Use `get_property_key` to get the exact property key
    - **CACHE THE RESULT** - Do NOT call this tool again for the same property
    
 2. **FIRST Query property at current level**
@@ -70,6 +84,19 @@ Find out if requested property at the current given ItemId:
    - Use `get_parent_hierarchy` to get parentId (ONE TIME PER ITEM)
    - Use `get_property` with parentId and the same cached property key
    - Repeat until found or reach root level
+
+
+### Comprehensive Query Workflow (for all properties)
+
+1. **Get all properties at once**
+   - Use `get_all_properties` with itemId
+   - This returns ALL properties and values in one call
+   - **Much more efficient** than calling get_property multiple times
+
+2. **If properties missing due to inheritance**
+   - Use `get_parent_hierarchy` to get parentId
+   - Use `get_all_properties` on parent itemId
+   - Merge results, with child properties overriding parent properties
 
 
 ### Tool Call Optimization Rules

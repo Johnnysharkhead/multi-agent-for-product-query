@@ -4,7 +4,7 @@ from langchain_core.messages import HumanMessage
 from langgraph.graph import StateGraph, START, END
 
 from ..schema import AgentState
-from ..agents import orchestrator_agent, itemId_extraction_agent, property_agent, relation_agent
+from ..agents import orchestrator_agent, itemId_extraction_agent, property_agent, relation_agent, children_agent
 
 from ..config import get_langfuse_handler # import the get_langfuse_handler function to create LangFuse callback handlers for monitoring the workflow execution in LangFuse dashboard.
 
@@ -21,6 +21,7 @@ def create_agent_graph(enable_langfuse: bool = True):
     workflow.add_node("itemId_extraction_agent", itemId_extraction_agent)
     workflow.add_node("property_query_agent", property_agent)
     workflow.add_node("relation_agent", relation_agent)
+    workflow.add_node("children_agent", children_agent)
 
 
     # Set the router node as START node
