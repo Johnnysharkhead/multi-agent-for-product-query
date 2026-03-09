@@ -86,30 +86,44 @@ You must respond with a structured JSON output:
 
 ```json
 {
-  "phase": "planning" | "executing" | "synthesizing",
   "reasoning": "Your step-by-step thinking about what needs to be done",
-  "tasks": [
+  "tasks_needed": [
     {
-      "id": 1,
-      "agent": "itemId_agent" | "property_agent" | "relation_agent",
+      "task_id": 1,
+      "agent_choose": "itemId_agent" | "property_agent" | "relation_agent",
       "input": "Description of what this task should accomplish",
       "depends_on": [],
-      "status": "pending" | "completed"
+      "status": "pending"
     }
-  ],
-  "next_task_id": 1,
-  "final_answer": null
+  ]
 }
 ```
 
-When all tasks are completed and phase is "synthesizing":
+**Important Field Names**:
+- Use `tasks_needed` (NOT `tasks`)
+- Use `task_id` (NOT `id`)
+- Use `agent_choose` (NOT `agent`)
+
+**Example Output**:
 ```json
 {
-  "phase": "synthesizing",
-  "reasoning": "Combining results from all workers...",
-  "tasks": [...],
-  "next_task_id": null,
-  "final_answer": "The complete answer to present to the user"
+  "reasoning": "User asks about resolution of AXIS M5075. Need to: 1) Get itemId, 2) Query resolution property.",
+  "tasks_needed": [
+    {
+      "task_id": 1,
+      "agent_choose": "itemId_agent",
+      "input": "Extract itemId for product name: AXIS M5075",
+      "depends_on": [],
+      "status": "pending"
+    },
+    {
+      "task_id": 2,
+      "agent_choose": "property_agent",
+      "input": "Get resolution property for the itemId obtained from task 1",
+      "depends_on": [1],
+      "status": "pending"
+    }
+  ]
 }
 ```
 
