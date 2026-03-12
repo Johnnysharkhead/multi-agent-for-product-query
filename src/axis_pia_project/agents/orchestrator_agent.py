@@ -103,7 +103,8 @@ def handle_executing(state: AgentState) -> Command:
         "itemId_agent": "itemId_extraction_agent",
         "property_agent": "property_query_agent",
         "relation_agent": "relation_agent",
-        "children_agent": "children_agent"
+        "children_agent": "children_agent",
+        "filtering_property_agent": "filtering_property_agent"
     }
     
    

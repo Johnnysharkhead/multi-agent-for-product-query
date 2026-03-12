@@ -120,7 +120,7 @@ def process_query_stream(message):
     from axis_pia_project.config.llm_config import LLMConfig
     reasoning_model = LLMConfig.reasoning_model
     synthesis_model = LLMConfig.synthesis_model
-    
+    filtering_item_model = LLMConfig.filtering_item_model
     # Set up output capture (while still printing to console)
     tee_stdout = TeeOutput(sys.stdout)
     tee_stderr = TeeOutput(sys.stderr)
@@ -437,7 +437,26 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
             interactive=True,
             scale=1
         )
-    
+
+        filtering_item_model_dropdown = gr.Dropdown(
+            label="🔍 Filtering Item Model (for multi-condition filtering)",
+            choices=[
+                "prisma_qwen3_coder",
+                "prisma_g_claude_haiku_4_5",
+                "prisma_g_claude_opus_4_6",
+                "prisma_g_claude_sonnet_4_5",
+                "prisma_gemini",
+                "prisma_gemini_3_flash",
+                "prisma_gemini_3_pro_preview",
+                "prisma_gemini_pro",
+                "prisma_gpt",
+                "prisma_gpt_5_mini"
+            ],
+            value="prisma_g_claude_haiku_4_5",
+            interactive=True,
+            scale=1
+        )
+
     # Status message for model updates
     model_status = gr.Markdown("", visible=True)
     
@@ -524,6 +543,11 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         LLMConfig.set_synthesis_model(model_name)
         return f"✅ Synthesis model updated to: **{model_name}**"
     
+    def update_filtering_item_model(model_name):
+        from axis_pia_project.config.llm_config import LLMConfig
+        LLMConfig.set_filtering_item_model(model_name)
+        return f"✅ Filtering Item model updated to: **{model_name}**"
+    
     reasoning_model_dropdown.change(
         fn=update_reasoning_model,
         inputs=reasoning_model_dropdown,
@@ -533,6 +557,12 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     synthesis_model_dropdown.change(
         fn=update_synthesis_model,
         inputs=synthesis_model_dropdown,
+        outputs=model_status
+    )
+
+    filtering_item_model_dropdown.change(
+        fn=update_filtering_item_model,
+        inputs=filtering_item_model_dropdown,
         outputs=model_status
     )
     

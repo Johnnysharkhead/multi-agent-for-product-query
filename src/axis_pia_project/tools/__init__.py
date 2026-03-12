@@ -14,6 +14,11 @@ from .get_property_key import get_property_key
 from .get_property_distinct_value import get_property_distinct_values
 
 
+from .filter_item_based_on_properties_conditions import filter_item_based_on_properties_conditions
+
+from .convert_natural_language_to_property_conditions import convert_natural_language_to_property_conditions
+
+
 __all__ = [
     "get_basic_product_info",
     "get_product_relations", # horizontal relation 
@@ -23,5 +28,7 @@ __all__ = [
     "get_property", 
     "get_property_key", 
     "get_property_distinct_values",
-    "get_all_properties"
+    "get_all_properties",
+    "filter_item_based_on_properties_conditions",
+    "convert_natural_language_to_property_conditions"
 ]

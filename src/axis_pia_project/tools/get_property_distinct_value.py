@@ -132,14 +132,12 @@ class PropertyKeyFetcher:
 
 
 """
-
 def main():
     # Example usage
-    property_key = "maxVideoResolution"
+    property_key = "hwId"
     result = get_property_distinct_values(property_key)
     print(json.dumps(result, indent=2))
 
 if __name__ == "__main__":
     main()
-
 """
