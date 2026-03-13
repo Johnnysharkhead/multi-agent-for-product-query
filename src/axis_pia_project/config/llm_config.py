@@ -11,7 +11,7 @@ class LLMConfig:
 
     reasoning_model = "prisma_g_claude_haiku_4_5"
     synthesis_model = "prisma_g_claude_haiku_4_5"
-    filtering_item_model = "prisma_g_claude_haiku_4_5"  # can be the same as reasoning_model or a different one optimized for structured output
+    filtering_item_model = "prisma_g_claude_sonnet_4_5"  # can be the same as reasoning_model or a different one optimized for structured output
 
     base_config = {
         "base_url": "https://api-dev.ai.auth.axis.cloud/v1",

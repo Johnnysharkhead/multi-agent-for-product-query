@@ -113,7 +113,7 @@ def process_query_stream(message):
         tuple: (answer, logs, question, answer_copy, rating, feedback_status, logs_copy, metadata)
     """
     if not message or message.strip() == "":
-        yield "⚠️ Please enter a question", "", "", "", None, "", "", "", {}
+        yield "Please enter a question", "", "", "", None, "", "", "", {}
         return
     
     # Get current model configuration
@@ -121,6 +121,7 @@ def process_query_stream(message):
     reasoning_model = LLMConfig.reasoning_model
     synthesis_model = LLMConfig.synthesis_model
     filtering_item_model = LLMConfig.filtering_item_model
+
     # Set up output capture (while still printing to console)
     tee_stdout = TeeOutput(sys.stdout)
     tee_stderr = TeeOutput(sys.stderr)
@@ -136,6 +137,7 @@ def process_query_stream(message):
     metadata = {
         "reasoning_model": reasoning_model,
         "synthesis_model": synthesis_model,
+        #"filtering_item_model": filtering_item_model,
         "start_time": start_time,
         "total_tokens": 0,
         "elapsed_time": 0
@@ -331,9 +333,9 @@ def save_feedback(question, answer, rating, comment):
 def submit_feedback(question, answer, rating_type, comment):
     """Handle feedback submission."""
     if not question:
-        return "⚠️ No question to rate. Please ask a question first."
+        return "No question to rate. Please ask a question first."
     if rating_type is None:
-        return "⚠️ Please click 👍 or 👎 before submitting."
+        return "Please click 👍 or 👎 before submitting."
     return save_feedback(question, answer, rating_type, comment)
 
 
@@ -389,11 +391,14 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     
     # Header
     gr.Markdown("""
-    # Axis PIA Assistant
+    # Axis PIA Assistant v1.1
     
-    ### Get instant answers about Axis products powered by multi-agent AI
+    Get instant answers about Axis products powered by multi-agent AI
     
-    Ask about specifications, compatibility, replacements, or whatever you want.
+    ### 03/14 upgrade log: Support multi-condition product filtering, such as "List cameras that are outdoor ready, can do 4K video, have built-in IR and an IK10 rating."
+    
+    ### Note: There are some products that are searchable on PIA website but not retrievable via this external API. 
+    ### PIA engineering team are actively working on fixing this issue. Thank you for your understanding!
     """)
     
     # Model Configuration Section
@@ -401,7 +406,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     gr.Markdown("### ⚙️ Model Configuration")
     with gr.Row():
         reasoning_model_dropdown = gr.Dropdown(
-            label="🤖 Reasoning Model (for agents)",
+            label="🤖 Reasoning Model (for planning and executing agents)",
             choices=[
                 "prisma_qwen3_coder",
                 "prisma_g_claude_haiku_4_5",
@@ -420,7 +425,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         )
         
         synthesis_model_dropdown = gr.Dropdown(
-            label="✨ Synthesis Model (for final answer)",
+            label="✨ Synthesis Model (for generating final answer)",
             choices=[
                 "prisma_qwen3_coder",
                 "prisma_g_claude_haiku_4_5",
@@ -439,7 +444,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         )
 
         filtering_item_model_dropdown = gr.Dropdown(
-            label="🔍 Filtering Item Model (for multi-condition filtering)",
+            label="🔍 Filtering Item Model (for multi-condition filtering agent)",
             choices=[
                 "prisma_qwen3_coder",
                 "prisma_g_claude_haiku_4_5",
@@ -452,7 +457,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 "prisma_gpt",
                 "prisma_gpt_5_mini"
             ],
-            value="prisma_g_claude_haiku_4_5",
+            value="prisma_g_claude_sonnet_4_5",
             interactive=True,
             scale=1
         )
