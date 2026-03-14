@@ -52,6 +52,8 @@ def handle_planning(state: AgentState) -> Command:
 
         goto="orchestrator_agent",
 
+
+        # only manage the workflow state in the orchestrator
         update={
             "pending_tasks": response.tasks_needed, # a list that store the tasks needed, and each task includes the agent to execute, the input for the agent, and the dependencies on other tasks. This will be used in the executing phase to guide the workflow.
             "current_phase": "executing", # next phase after planning
@@ -61,7 +63,10 @@ def handle_planning(state: AgentState) -> Command:
 
 
 
-# no LLM resoning invloved in this function
+
+# NO LLM resoning invloved in this function
+# ONLY manage the workflow state, and decide which agent to execute next, and gather the enough information as an input for this agent.
+
 def handle_executing(state: AgentState) -> Command:
     
     pending_tasks = state.get("pending_tasks", []) # comes from the output of the planning phase, which is stored in the AgentState to pass information among nodes. It is a list of tasks needed to complete the user query, and each task includes the agent to execute, the input for the agent, and the dependencies on other tasks.
@@ -75,7 +80,7 @@ def handle_executing(state: AgentState) -> Command:
         for task in pending_tasks:
             if task.task_id == current_task_id:
                 task.status = "completed"
-                pending_tasks.remove(task)  
+                pending_tasks.remove(task)  # remove the completed task from the pending_tasks list
                 break
     
     
@@ -113,6 +118,7 @@ def handle_executing(state: AgentState) -> Command:
     print(f"\n🚀 Giving Task {next_task.task_id} to [{next_task.agent_choose}]")
     print(f"   Input: {enriched_input[:1000]}..." if len(enriched_input) > 1000 else f"   Input: {enriched_input}")
  
+    
     return Command(
         goto = worker_mapping[next_task.agent_choose],  
 
@@ -130,6 +136,7 @@ def get_next_task(tasks:list[Task], completed_results:list[dict]) -> Optional[Ta
     completed_ids = {t["task_id"] for t in completed_results}  
     for task in tasks:
         if task.status == "pending":  
+            # for all dep_id in the depends_on list of this task, check if it is in the completed_ids set, if all dep_id are in the completed_ids, which means all dependencies are met, then return this task to execute. 
             if all(dep_id in completed_ids for dep_id in task.depends_on):
                 return task
     return None

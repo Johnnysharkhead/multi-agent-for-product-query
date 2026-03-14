@@ -56,8 +56,8 @@ The `filter_item_based_on_properties_conditions` tool accepts a JSON string as `
 - No operator + pure numeral → **EQUALS**
 
 ### Important Rules
-- ⚠️ **Negation (!) can ONLY be combined with other operators using OR logic**
-- ⚠️ **propertyFilterMap uses OR-logic in conjunction with other API parameters** (vendorType, type, etc.) — be careful not to ignore important parameters
+- **Negation (!) can ONLY be combined with other operators using OR logic**
+- **propertyFilterMap uses OR-logic in conjunction with other API parameters** (vendorType, type, etc.) — be careful not to ignore important parameters
 - Property keys are case-sensitive and must match API property names exactly
 
 ---
@@ -93,6 +93,7 @@ For **each unique property name** from Step 1, use `get_property_key` to find th
 
 **Example**:
 - `"resolution"` → call `get_property_key("resolution")` → `"maxVideoResolution"`
+- `"dome camera"` → call `get_property_key("Form factor")` → `"formFactor"`
 - `"hwId"` → call `get_property_key("hwId")` → `"hwId"` (already exact)
 
 **What to do with the result**:
@@ -112,6 +113,13 @@ For **each resolved property key** from Step 2, use `get_property_distinct_value
 - Returns: `["1920x1080", "2560x1440", "3840x2160", ...]`
 - User specified `"1920x1080"` → ✅ Exact match found, proceed
 - User specified `"1080p"` → ❌ No match. Look for closest match (e.g., `"1920x1080"`) and use it instead
+
+**Example**:
+- Call `get_property_distinct_values("formFactor")`
+- Returns: `["Blade", "Cube", "Dome", "PTZ", "Standalone","Tower"]`
+- User specified `"dome cameras"` → ❌ No exact match. Look for closest match
+- Closest match found: `"Dome"` → ✅ Use `"Dome"` in final filter
+
 
 **Validation Logic**:
 1. **Exact match**: User value exists in distinct values → Use as-is

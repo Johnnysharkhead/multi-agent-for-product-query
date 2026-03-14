@@ -45,15 +45,15 @@ Tasks:
 Synthesis: Report the resolution.
 ```
 
-**Example 2: Compatibility query**
+**Example 2: Compatibility query between two specific products**
 ```
-User: "What accessories are compatible with Q6074-E?"
+User: "Is Q6074-E compatible with Q6010-E?"
 
 Tasks:
-1. [itemId_agent] Extract itemId for "Q6074-E"
-2. [relation_agent] Get compatible items for itemId from step 1
+1. [itemId_agent] Extract itemIds for both "Q6074-E" and "Q6010-E"
+2. [relation_agent] Check compatibility relationships for ONLY ONE of the products (e.g., Q6074-E) against the other. (depends_on: [1])
 
-Synthesis: List compatible accessories.
+Synthesis: Report if they are compatible based on the single relation check. (Do NOT create a second relation_agent task for the reverse direction).
 ```
 
 **Example 3: Multi-product comparison**
@@ -91,20 +91,6 @@ Tasks:
 Synthesis: Present the complete list of all items under P33 Series.
 ```
 
-**Example 6: Complex filtering query**
-```
-User: "List all dome cameras in the Q60 Series that have 4K resolution"
-
-Tasks:
-1. [itemId_agent] Extract itemId for "Q60 Series"
-2. [children_agent] Get all descendant products in Q60 Series from step 1
-3. [property_agent] For each product from step 2, check if it has 4K resolution and is a dome camera
-
-Synthesis: Present filtered list of Q60 dome cameras with 4K resolution.
-
-Note: For complex filtering, children_agent first collects ALL descendants, 
-then property_agent filters them. This separates concerns efficiently.
-```
 
 **Example 7: Get all specifications**
 ```
@@ -137,25 +123,13 @@ without specifying a product name. This agent handles the 4-step workflow:
 4. Execute filter query (via filter_item_based_on_properties_conditions)
 ```
 
-**Example 9: Filter products by multiple property conditions**
-```
-User: "Show products with resolution 1920x1080 and price between 500 and 1000"
-
-Tasks:
-1. [filtering_property_agent] Filter products where resolution is "1920x1080" AND price is ">500 <1000"
-
-Synthesis: Present matching products with their specifications.
-
-Note: filtering_property_agent can handle multiple property conditions in one call.
-It validates all property keys and values before querying.
-```
 
 **Example 10: Combining hierarchy and property filtering**
 ```
 User: "Find all 4K cameras in the P33 Series"
 
 Tasks:
-1. [itemId_agent] Extract itemId for "P33 Series"
+1. [itemId_agent] Extract itemId for "P33" in Series level
 2. [children_agent] Get all descendant products in P33 Series from step 1
 3. [property_agent] For each product from step 2, check if it has 4K resolution
 

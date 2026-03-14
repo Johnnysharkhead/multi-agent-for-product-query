@@ -2,6 +2,8 @@ from langchain_core.messages import AIMessage, SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
+from axis_pia_project.schema.memory_notes import MemoryNotes
+
 
 from ..config.llm_config import LLMConfig
 from ..schema import AgentState
@@ -15,6 +17,7 @@ from ..tools import convert_natural_language_to_property_conditions
 
 from ..prompts import load_prompt
 
+filtering_property_agent_notes = MemoryNotes()
 
 def filtering_property_agent(state: AgentState) -> Command:
     """
@@ -31,8 +34,12 @@ def filtering_property_agent(state: AgentState) -> Command:
 
     # task_input comes from the agent state --- "current_task_input": enriched_input,
     # enriched_input = build_enriched_task_input(next_task, state["completed_tasks_id_and_results"])
-    user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}"  
+    user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}" 
 
+    filtering_property_agent_notes.add_note(
+        agent_name="filtering_property_agent",
+        agent_input=task_input
+    )
 
     system_message = load_prompt("filtering_item/system.md")
 
@@ -86,14 +93,32 @@ def filtering_property_agent(state: AgentState) -> Command:
                         content = str(tool_result), #here we include the tool result into the message content
                         tool_call_id = tool_call["id"])
                 )
+
+                # for monitoring and debugging
+                filtering_property_agent_notes.add_note(
+                    agent_name="filtering_property_agent",
+                    tool_call=tool_call["name"],
+                    tool_results=str(tool_result)
+                )
             
             print(f"\n")
+
+
+        # for monitoring and debugging
+        filtering_property_agent_notes.add_note(
+            agent_name="filtering_property_agent",
+            tool_results=tool_result
+        )
+
 
 
     # reach the maximum iteration but still no final answer
     if final_answer is None:
         final_answer = "Sorry, I am not able to retrieve property information after maximum iterations."
     
+
+    
+ 
 
     # Update state and monitor changes
     updated_state = {
