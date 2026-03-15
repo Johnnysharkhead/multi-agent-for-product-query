@@ -83,9 +83,9 @@ class itemIdFetcher:
     
     def fetch_item(self, item_name: str) -> Dict[str, Any]:
 
-        # typeList = ["Line", "Series", "Model", "Product", "ProductVariant", "SalesUnit"] # iterate through different types to find the itemId
+        typeList = ["Model", "Product", "ProductVariant", "SalesUnit"] # iterate through different types to find the itemId
 
-        typeList = ["Product", "ProductVariant", "SalesUnit"] 
+        # typeList = ["Product", "ProductVariant", "SalesUnit"] 
         
         for type_name in typeList:
             print(f"\nQuerying type: {type_name}")
@@ -162,3 +162,11 @@ class itemIdFetcher:
         self.session.close()
 
 
+
+def main():
+   
+    print(api_query_base_on_name("AXIS M50"))  # example item name
+
+
+if __name__ == "__main__":
+    main()

@@ -2,6 +2,8 @@ from langchain_core.messages import AIMessage, SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
+from axis_pia_project.schema.memory_notes import MemoryNotes
+from axis_pia_project.schema.memory_notes import MemoryNotes
 from axis_pia_project.tools.get_property_distinct_value import get_property_distinct_values
 
 from ..config.llm_config import LLMConfig
@@ -11,8 +13,11 @@ from ..tools import get_parent_hierarchy
 from ..tools import get_property
 from ..tools import get_property_key
 from ..tools import get_property_distinct_values
+from ..tools import get_all_properties
 
 from ..prompts import load_prompt
+
+property_agent_notes = MemoryNotes()
 
 
 def property_agent(state: AgentState) -> Command:
@@ -21,12 +26,14 @@ def property_agent(state: AgentState) -> Command:
     
     Capabilities:
     - Query specific property values for a given itemId and property key
+    - Get the full list of properties and their values for a given itemId
     - Retrieve all possible values for a property (e.g., all available resolutions)
+
     """
     
     llm = LLMConfig.get_reasoning_llm()
         
-    llm_with_tools = llm.bind_tools([get_parent_hierarchy, get_property_key, get_property, get_property_distinct_values]) # bind all tools that might be used in the reasoning process of this agent, which gives the agent the ability to call these tools when needed based on the system prompt and the user query.
+    llm_with_tools = llm.bind_tools([get_parent_hierarchy, get_property_key, get_property, get_property_distinct_values, get_all_properties]) # bind all tools that might be used in the reasoning process of this agent, which gives the agent the ability to call these tools when needed based on the system prompt and the user query.
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -34,8 +41,12 @@ def property_agent(state: AgentState) -> Command:
 
     # task_input comes from the agent state --- "current_task_input": enriched_input,
     # enriched_input = build_enriched_task_input(next_task, state["completed_tasks_id_and_results"])
-    user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}"  
+    user_input = f"{state['messages'][-1].content} \n\n Task: {task_input}"  
 
+    property_agent_notes.add_note(
+        agent_name="property_agent",
+        agent_input=task_input
+    )
 
     system_message = load_prompt("property_query/system.md")
 
@@ -84,11 +95,14 @@ def property_agent(state: AgentState) -> Command:
                 print(f"\nThere are {len(response.tool_calls)} tool call(s) in this iteration, now processing the tool call: {tool_call['name']} with arguments: {tool_call['args']}")
                 print(f"[Tool calling...] <<{tool_call['name']}>> with arguments: {tool_call['args']}]\n")
 
-                if tool_call["name"] == "get_basic_product_info":
-                    tool_result = get_basic_product_info.invoke(tool_call["args"])
+                #if tool_call["name"] == "get_basic_product_info":
+                   # tool_result = get_basic_product_info.invoke(tool_call["args"])
                 
-                elif tool_call["name"] == "get_parent_hierarchy":
+                if tool_call["name"] == "get_parent_hierarchy":
                     tool_result = get_parent_hierarchy.invoke(tool_call["args"])
+                
+                elif tool_call["name"] == "get_all_properties":
+                    tool_result = get_all_properties.invoke(tool_call["args"])
                 
                 elif tool_call["name"] == "get_property_key":
                     tool_result = get_property_key.invoke(tool_call["args"])
@@ -109,6 +123,13 @@ def property_agent(state: AgentState) -> Command:
                         tool_call_id = tool_call["id"])
                 )
             
+                # for monitoring and debugging
+                property_agent_notes.add_note(
+                    agent_name="property_agent",
+                    tool_call=tool_call["name"],
+                    tool_results=str(tool_result)
+                )
+
             print(f"\n")
 
 
@@ -116,6 +137,15 @@ def property_agent(state: AgentState) -> Command:
     if final_answer is None:
         final_answer = "Sorry, I am not able to retrieve property information after maximum iterations."
     
+
+        
+    # for monitoring and debugging
+    property_agent_notes.add_note(
+        agent_name="property_agent",
+        agent_output=final_answer
+    )
+
+
 
     # Update state and monitor changes
     updated_state = {

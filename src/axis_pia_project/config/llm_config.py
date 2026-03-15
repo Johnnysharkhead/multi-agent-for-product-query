@@ -11,6 +11,7 @@ class LLMConfig:
 
     reasoning_model = "prisma_g_claude_haiku_4_5"
     synthesis_model = "prisma_g_claude_haiku_4_5"
+    filtering_item_model = "prisma_g_claude_sonnet_4_5"  # can be the same as reasoning_model or a different one optimized for structured output
 
     base_config = {
         "base_url": "https://api-dev.ai.auth.axis.cloud/v1",
@@ -36,9 +37,23 @@ class LLMConfig:
         )
     
     @classmethod
+    def get_filtering_item_llm(cls):
+        return ChatOpenAI(
+            model=cls.filtering_item_model,
+            temperature=0.0,
+            **cls.base_config
+        )
+
+
+
+    @classmethod
     def set_reasoning_model(cls, model_name):
         cls.reasoning_model = model_name
     
     @classmethod
     def set_synthesis_model(cls, model_name):
         cls.synthesis_model = model_name
+
+    @classmethod
+    def set_filtering_item_model(cls, model_name):
+        cls.filtering_item_model = model_name

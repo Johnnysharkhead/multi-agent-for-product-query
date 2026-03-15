@@ -48,7 +48,7 @@ Strategy:
 2. Extract compatible and implicitlycompatible relations
 3. Merge and deduplicate by itemId
 4. Group results by category (mounts, housings, power, etc.)
-5. Optionally use get_basic_product_info or get_parent_hierarchy for additional context
+5. Optionally use get_parent_hierarchy for additional context
 ```
 
 ### 2. Replacement Query (Lifecycle)

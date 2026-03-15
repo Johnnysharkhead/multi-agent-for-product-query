@@ -44,6 +44,7 @@ data/
 .specstory/
 .exports/
 exports/
+thesis/
 
 # UI feedback data
 user_feedback.json

@@ -2,6 +2,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
+from axis_pia_project.schema.memory_notes import MemoryNotes
 from axis_pia_project.utils import print_agent_state
 
 from ..config.llm_config import LLMConfig
@@ -11,6 +12,7 @@ from ..tools import get_product_relations, get_parent_hierarchy
 
 from ..prompts import load_prompt
 
+relation_agent_notes = MemoryNotes()
 
 def relation_agent(state: AgentState) -> Command:
     """
@@ -25,9 +27,14 @@ def relation_agent(state: AgentState) -> Command:
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
     
-
     user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}"
 
+    # for monitoring and debugging
+    relation_agent_notes.add_note(
+        agent_name="relation_agent",
+        agent_input=task_input
+       
+    )
 
     system_message = load_prompt("relation_query/system.md")
 
@@ -36,6 +43,7 @@ def relation_agent(state: AgentState) -> Command:
         SystemMessage(content=system_message),
         HumanMessage(content=user_input),
     ]
+
 
     MAX_ITERATIONS = 10  # avoid infinite loop
     final_answer = None
@@ -76,9 +84,27 @@ def relation_agent(state: AgentState) -> Command:
             
             print()
 
+            # for monitoring and debugging
+            relation_agent_notes.add_note(
+                agent_name="relation_agent",
+                tool_call=tool_call["name"],
+                tool_results=str(tool_result)
+            )
+
+
+
     # Handle case where no answer was generated
     if final_answer is None:
         final_answer = "Unable to retrieve relation information after maximum iterations."
+
+
+        
+    # for monitoring and debugging
+    relation_agent_notes.add_note(
+        agent_name="relation_agent",
+        agent_output=final_answer
+    )
+
 
     # Update state and monitor changes
     updated_state = {
