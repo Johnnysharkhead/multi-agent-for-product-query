@@ -56,7 +56,7 @@ def api_query_base_on_name(item_name: str) -> str:
 
 @dataclass
 class APIConfig:
-    base_url: str = "https://gw-stage.int.csi-api.axis.com/int/pia_ext_stage/3.31.0"
+    base_url: str = "https://gw-stage.int.csi-api.axis.com/int/pia_ext_stage/3.50.0"
     timeout: int = 30
     retry_count: int = 3
     retry_delay: int = 2
@@ -83,10 +83,8 @@ class itemIdFetcher:
     
     def fetch_item(self, item_name: str) -> Dict[str, Any]:
 
-        typeList = ["Model", "Product", "ProductVariant", "SalesUnit"] # iterate through different types to find the itemId
+        typeList = ["Product", "ProductVariant", "SalesUnit"] # first-pass query order
 
-        # typeList = ["Product", "ProductVariant", "SalesUnit"] 
-        
         for type_name in typeList:
             print(f"\nQuerying type: {type_name}")
 
@@ -111,7 +109,32 @@ class itemIdFetcher:
             except Exception as e:
                 print(f"  → Error querying {type_name}: {e}")
                 continue
-        
+
+        fallback_type = ["Model", "Series", "Lines"]
+        print(f"\nNo results found in {typeList}, querying fallback type: {fallback_type}")
+
+        for type_name in fallback_type:
+            print(f"\nQuerying fallback type: {type_name}")
+
+            fallback_parameters = {
+                "type": type_name,
+                "vendorType": "Axis",
+                "q": item_name,
+                "supportedRegExp": True,
+                "pageLimit": 10,
+                "pageNum": 1,
+                "fields": "id,none"
+            }
+
+            url = f"{self.config.base_url}/items"
+
+            try:
+                data = self._fetch_with_retry(url, fallback_parameters)
+                if data:
+                    return data
+            except Exception as e:
+                print(f"  → Error querying {fallback_type}: {e}")
+            
 
         print(f"✗ No results found in any type.")
         return None
@@ -152,7 +175,7 @@ class itemIdFetcher:
                     print(f"  → Attempt {attempt} failed, retrying...")
                     time.sleep(self.config.retry_delay)
                 else:
-                    # 最后一次尝试失败
+                
                     print(f"  → Error: {e}")
                     raise
         
@@ -161,12 +184,3 @@ class itemIdFetcher:
     def close(self):
         self.session.close()
 
-
-
-def main():
-   
-    print(api_query_base_on_name("AXIS M50"))  # example item name
-
-
-if __name__ == "__main__":
-    main()

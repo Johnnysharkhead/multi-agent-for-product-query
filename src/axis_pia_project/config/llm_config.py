@@ -45,7 +45,6 @@ class LLMConfig:
         )
 
 
-
     @classmethod
     def set_reasoning_model(cls, model_name):
         cls.reasoning_model = model_name

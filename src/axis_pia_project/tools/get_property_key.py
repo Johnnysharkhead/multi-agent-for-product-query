@@ -80,7 +80,7 @@ def get_property_key(property_wanted: str) -> str:
 
 @dataclass
 class APIConfig:
-    base_url: str = "https://gw-stage.int.csi-api.axis.com/int/pia_ext_stage/3.31.0/properties/"
+    base_url: str = "https://gw-stage.int.csi-api.axis.com/int/pia_ext_stage/3.50.0/properties/"
     timeout: int = 30
     retry_count: int = 3
     retry_delay: int = 2

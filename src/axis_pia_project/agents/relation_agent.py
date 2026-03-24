@@ -93,18 +93,20 @@ def relation_agent(state: AgentState) -> Command:
 
 
 
-    # Handle case where no answer was generated
+    # Determine error status
+    error_type = "none"
+    error_details = ""
+
     if final_answer is None:
         final_answer = "Unable to retrieve relation information after maximum iterations."
+        error_type = "reach_max_iterations"
+        error_details = f"Reached maximum iterations ({MAX_ITERATIONS})"
 
-
-        
     # for monitoring and debugging
     relation_agent_notes.add_note(
         agent_name="relation_agent",
         agent_output=final_answer
     )
-
 
     # Update state and monitor changes
     updated_state = {
@@ -112,7 +114,9 @@ def relation_agent(state: AgentState) -> Command:
         "completed_tasks_id_and_results": state["completed_tasks_id_and_results"] + [{
             "task_id": task_id,
             "agent": "relation_agent",
-            "result": final_answer
+            "result": final_answer,
+            "error_type": error_type,
+            "error_details": error_details
         }],
     }
 

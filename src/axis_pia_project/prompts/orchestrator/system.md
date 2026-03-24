@@ -56,15 +56,15 @@ Tasks:
 Synthesis: Report if they are compatible based on the single relation check. (Do NOT create a second relation_agent task for the reverse direction).
 ```
 
-**Example 3: Multi-product comparison**
+**Example 3: Multi-product comparison (same property)**
 ```
 User: "Compare the resolution of AXIS M5075 and AXIS P3245-V"
 
 Tasks:
 1. [itemId_agent] Extract itemIds for ALL mentioned products: "AXIS M5075" and "AXIS P3245-V"
    → Note: itemId_agent can handle multiple products in ONE call
-2. [property_agent] Get resolution for first itemId from step 1 (depends_on: [1])
-3. [property_agent] Get resolution for second itemId from step 1 (depends_on: [1])
+2. [property_agent] Get resolution for BOTH M5075 and P3245-V using their itemIds from step 1 (depends_on: [1])
+   → Note: ONE task handles all products when the same property is requested for multiple products (Rule 14)
 
 Synthesis: Compare and present both resolutions.
 ```
@@ -143,6 +143,52 @@ But when filtering ACROSS ALL products (no hierarchy specified), use:
 - filtering_property_agent directly (no itemId needed)
 ```
 
+**Example 11: Concept expansion — user describes environment, not property**
+```
+User: "Which of these five cameras is best for dark environments? AXIS P1375, AXIS M3075-V, AXIS Q6075-E, AXIS P3245-V, AXIS M5075"
+
+Tasks:
+1. [itemId_agent] Extract itemIds for ALL five cameras: "AXIS P1375", "AXIS M3075-V", "AXIS Q6075-E", "AXIS P3245-V", "AXIS M5075"
+2. [property_agent] Get minimumIllumination, lightfinder, IRillumination, and WDR properties for ALL FIVE cameras (AXIS P1375, AXIS M3075-V, AXIS Q6075-E, AXIS P3245-V, AXIS M5075) using their itemIds from step 1 (depends_on: [1])
+   → Note: ONE task for all products since the same properties are requested for each (Rule 14)
+
+Synthesis: Compare low-light capabilities across all five cameras and recommend the best one.
+
+Note: "dark environments" is a use-case concept, NOT a property name. It must be expanded
+to specific technical properties (Rule 12) before dispatching to workers.
+```
+
+**Example 12a: "support" as hardware capacity**
+```
+User: "Would the S3016 support four Q6300-E and four Q6355-LE PTZ cameras?"
+
+Tasks:
+1. [itemId_agent] Extract itemIds for "S3016", "Q6300-E", "Q6355-LE"
+2. [property_agent] Get PoE budget, number of ports, and power capacity for S3016 from step 1 (depends_on: [1])
+3. [property_agent] Get power consumption for Q6300-E from step 1 (depends_on: [1])
+4. [property_agent] Get power consumption for Q6355-LE from step 1 (depends_on: [1])
+
+Synthesis: Calculate total power needed for four Q6300-E + four Q6355-LE and compare against S3016 capacity.
+
+Note: "support [quantity] [product]" is about hardware capacity (Rule 13), not software compatibility.
+Use property_agent to check power/port specifications, NOT relation_agent.
+```
+
+**Example 12b: "support" as software compatibility**
+```
+User: "List dome cameras that support AXIS License Plate Verifier"
+
+Tasks:
+1. [filtering_property_agent] Filter products where camera type is "dome"
+2. [itemId_agent] Extract itemId for "AXIS License Plate Verifier"
+3. [relation_agent] Get compatibility list for AXIS License Plate Verifier from step 2 (depends_on: [2])
+
+Synthesis: Cross-reference dome cameras from step 1 with compatible cameras from step 3.
+
+Note: "support [software name]" is about software compatibility (Rule 13 + Rule 11).
+Use relation_agent, NOT property_agent or filtering_property_agent.
+```
+
 ---
 
 ## Output Format
@@ -210,6 +256,23 @@ You must respond with a structured JSON output:
    - Example: "What is the resolution of M5075?" → itemId_agent + property_agent
    - Example: "Find cameras with 4K resolution" → filtering_property_agent (no itemId needed)
 10. **filtering_property_agent is standalone** — It does NOT require itemId_agent first. It searches across all products based on property conditions.
+
+
+11. **Software compatibility vs hardware properties** — When a user mentions "support", "compatible with", or "works with" followed by a software/application name (e.g., AXIS License Plate Verifier, AXIS Object Analytics), this is a COMPATIBILITY query that requires `relation_agent`. Do NOT assign it to `filtering_property_agent`. Hardware properties include: resolution, sensor type, IP rating, IR capability, form factor, power consumption, etc.
+12. **Semantic Concept Expansion** — When a user describes a use-case or environment rather than naming a specific technical property, expand the concept into concrete technical properties in the task input. Common concept-to-property mappings:
+    - "dark environments" / "low light" / "night vision" → `minimumIllumination`, `lightfinder`, `IRillumination`, `WDR`
+    - "outdoor use" / "outdoor ready" → `IPrating` (IP66/IP67), `operatingTemperature`, `IKrating`, `NEMArating`
+    - "high resolution" / "detailed image" → `maxVideoResolution`, `sensorType`, `sensorSize`
+    - "wide area" / "panoramic" → `horizontalFieldOfView`, `verticalFieldOfView`, `panRange`, `tiltRange`
+    - "cybersecurity" / "secure" → `signedFirmware`, `secureBoot`, `TPM`
+    - "vandal resistant" / "tamper proof" → `IKrating`, `casingMaterial`
+    - When the exact properties are uncertain, include all plausible candidates and let the worker agents determine which ones exist.
+13. **Contextual Disambiguation for "support"** — The word "support" has multiple technical meanings:
+    - "support [software name]" (e.g., "supports AXIS License Plate Verifier") → `relation_agent` (software compatibility)
+    - "support [quantity] [product]" (e.g., "support four Q6300-E cameras") → `property_agent` (hardware capacity, e.g., number of channels, PoE budget)
+    - "support [protocol/standard]" (e.g., "supports ONVIF", "supports H.265") → `property_agent` or `filtering_property_agent` (technical specification)
+    - Always analyze the object of "support" to determine the correct agent.
+14. **Batch same-property comparisons** — When the user asks to compare, retrieve, or look up the **same property** for multiple known products, create **ONE** `property_agent` task listing all products together — do NOT create one task per product. Example: "Compare sensor size of M5074 and P1385" → single task input: "Get the imageSensorSize for M5074 (from task 1) and P1385 (from task 1)". Separate per-product tasks are only needed when each product requires a *different* property or a different kind of lookup.
 
 ---
 

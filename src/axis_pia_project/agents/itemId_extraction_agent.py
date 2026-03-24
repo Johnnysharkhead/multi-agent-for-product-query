@@ -30,7 +30,7 @@ def itemId_extraction_agent(state: AgentState) -> Command:
     task_input = state.get("current_task_input", state["messages"][-1].content)
     task_id = state.get("current_task_id")
     
-    user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}"
+    user_input = task_input
 
     itemId_extraction_agent_notes.add_note(
         agent_name="itemId_extraction_agent",
@@ -104,13 +104,37 @@ def itemId_extraction_agent(state: AgentState) -> Command:
 
 
 
+    # Determine error status
+    error_type = "none"
+    error_details = ""
+
+    if not relevant_id_list:
+        error_type = "not_found"
+        error_details = f"No itemId found for the given product name(s) in task input: {task_input[:200]}"
+    else:
+        # Check for partial failures: tool results containing "Error" strings
+        failed_items = [
+            name for entry in relevant_id_list
+            for name, result in entry.items()
+            if isinstance(result, str) and result.startswith("Error")
+        ]
+        if failed_items:
+            error_type = "partial_found"
+            error_details = (
+                f"Could not resolve itemId for {len(failed_items)} product(s): "
+                f"{', '.join(failed_items)}. "
+                f"Successfully resolved: {len(relevant_id_list) - len(failed_items)} product(s)."
+            )
+
     # Update state and monitor changes
     updated_state = {
         **state,
         "completed_tasks_id_and_results": state["completed_tasks_id_and_results"] + [{
             "task_id": task_id,
             "agent": "itemId_agent",
-            "result": result_str
+            "result": result_str,
+            "error_type": error_type,
+            "error_details": error_details
         }],
         "item_id": relevant_id_list if relevant_id_list else None
     }

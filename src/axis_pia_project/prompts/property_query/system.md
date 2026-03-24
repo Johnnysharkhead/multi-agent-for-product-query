@@ -149,3 +149,5 @@ If property cannot be found after checking all parents:
 3. **Stay in scope** — If asked about relations (compatibility or replacements), respond: "This is outside my scope. Please route to relation_agent."
 4. **Report source level** — Always indicate which hierarchy level the property was found at
 5. **For multi-hop queries** — Clearly explain each step of your reasoning.
+6. **Never infer itemId from a product name string** — ItemIds MUST come from the Dependency Results provided in the task input. Do NOT extract numeric digits from product names (e.g., do not use "3275" from "P3275-LV" as an itemId). If a product's itemId is absent from the Dependency Results, state it cannot be retrieved and skip it.
+7. **Stay in task scope** — Only query itemIds that are explicitly named in your task input. Do NOT query additional products that appear in Dependency Results but are not mentioned in your task. If your task says "Get sensor size for M5074", query only M5074's itemId — not P1385's even if its itemId is visible in the dependency results.

@@ -11,6 +11,8 @@ import os
 import time
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
+from langgraph.types import Command
 from axis_pia_project.graph_workflow import create_agent_graph
 from axis_pia_project.schema import create_initial_state
 from axis_pia_project.schema.memory_notes import MemoryNotes
@@ -74,15 +76,15 @@ def process_query(message):
         # === Main workflow logic (same as main.py) ===
         initial_state = create_initial_state(message)
         
-        # Prepare config with LangFuse callback if enabled
-        invoke_config = {}
+        # Prepare config with thread_id (required by checkpointer) and LangFuse callback
+        invoke_config = {"configurable": {"thread_id": str(uuid4())}}
         if hasattr(app, '_langfuse_handler') and app._langfuse_handler:
-            invoke_config = {"callbacks": [app._langfuse_handler]}
-        
+            invoke_config["callbacks"] = [app._langfuse_handler]
+
         # Invoke the workflow
         result = app.invoke(
             initial_state,
-            config=invoke_config if invoke_config else None
+            config=invoke_config
         )
         
         final_answer = result.get('final_answer', 'No answer generated')
@@ -116,7 +118,7 @@ def process_query_stream(message):
         tuple: (answer, logs, question, answer_copy, rating, feedback_status, logs_copy, metadata)
     """
     if not message or message.strip() == "":
-        yield "Please enter a question", "", "", "", None, "", "", "", {}
+        yield "Please enter a question", "", "", "", None, "", "", {}
         return
 
     MemoryNotes().clear_all_notes()
@@ -171,15 +173,18 @@ def process_query_stream(message):
         # === Streaming workflow logic ===
         initial_state = create_initial_state(message)
         
-        # Prepare config with LangFuse callback if enabled
-        invoke_config = {}
+        # Prepare config with thread_id (required by checkpointer) and LangFuse callback
+        invoke_config = {"configurable": {"thread_id": str(uuid4())}}
         if hasattr(app, '_langfuse_handler') and app._langfuse_handler:
-            invoke_config = {"callbacks": [app._langfuse_handler]}
-        
+            invoke_config["callbacks"] = [app._langfuse_handler]
+
+        # Store config in metadata so HITL resume can reuse it
+        metadata["invoke_config"] = invoke_config
+
         # Stream the workflow execution
         for event in app.stream(
             initial_state,
-            config=invoke_config if invoke_config else None
+            config=invoke_config
         ):
             # Get current logs
             current_logs = tee_stdout.getvalue() + tee_stderr.getvalue()
@@ -248,6 +253,201 @@ def process_query_stream(message):
         complete_logs,
         metadata
     )
+
+
+def check_hitl_interrupt(metadata):
+    """Check if the graph is interrupted and needs HITL input."""
+    config = metadata.get("invoke_config") if metadata else None
+    if not config:
+        return gr.update(visible=False), "", ""
+
+    try:
+        snapshot = app.get_state(config)
+    except Exception:
+        return gr.update(visible=False), "", ""
+
+    if not snapshot.next:
+        return gr.update(visible=False), "", ""
+
+    # Extract interrupt payload
+    hitl_info = None
+    for task in snapshot.tasks:
+        if hasattr(task, 'interrupts') and task.interrupts:
+            hitl_info = task.interrupts[0].value
+            break
+
+    if not hitl_info:
+        return gr.update(visible=False), "", ""
+
+    missing = hitl_info.get('missing_conditions', [])
+    diagnosis = hitl_info.get('diagnosis', '')
+    reasoning = hitl_info.get('reasoning', '')
+    error_details = hitl_info.get('error_details', '')
+    suggested = hitl_info.get('type', 'replan')
+
+    suggested_expansions = hitl_info.get('suggested_expansions', [])
+
+    # User-friendly diagnosis labels
+    diagnosis_labels = {
+        "property_not_recognized": "Property name not recognized",
+        "wrong_category": "Search category mismatch",
+        "ambiguous_input": "Input needs clarification",
+        "underspecified_concept": "Concept needs expansion to specific properties",
+        "context_misrouted": "Term interpreted with wrong meaning",
+        "partial_found": "Some products could not be identified",
+    }
+    diagnosis_display = diagnosis_labels.get(diagnosis, diagnosis)
+
+    # User-friendly suggested action descriptions
+    action_descriptions = {
+        "accept": "Use the partial result as-is",
+        "supplement": "Correct or clarify your input, then retry the same search",
+        "replan": "Re-analyze the query and use a different search strategy",
+    }
+
+    # Build a clean, readable display
+    display = f"### The system could not fully process your query\n\n"
+    display += f"**What happened:** {diagnosis_display}\n\n"
+
+    if missing:
+        display += "**These conditions could not be resolved:**\n"
+        for cond in missing:
+            display += f"- {cond}\n"
+        display += "\n"
+
+    if suggested_expansions:
+        display += "**Suggested technical properties to query instead:**\n"
+        for prop in suggested_expansions:
+            display += f"- `{prop}`\n"
+        display += "\n"
+
+    if reasoning:
+        display += f"**Analysis:** {reasoning}\n\n"
+
+    if error_details:
+        display += f"<details><summary>Technical details</summary>\n\n`{error_details}`\n\n</details>\n\n"
+
+    display += f"---\n**Recommended action:** {action_descriptions.get(suggested, suggested)}"
+
+    return gr.update(visible=True), display, suggested
+
+
+def handle_hitl_resume(action, clarification, metadata):
+    """
+    Resume the interrupted graph with user's HITL response.
+    Uses streaming to provide real-time log updates in the UI.
+    Yields: (answer, logs, hitl_group, hitl_message, updated_query_display, current_answer, current_logs, metadata)
+    """
+    config = metadata.get("invoke_config") if metadata else None
+    if not config:
+        yield ("❌ No active session to resume.", "", gr.update(visible=False), "",
+               "", "", "", metadata)
+        return
+
+    response = {"action": action, "content": clarification or ""}
+
+    # Build a human-readable summary of the updated query
+    updated_query_info = f"**Action:** {action}"
+    if clarification:
+        updated_query_info += f"\n**Your clarification:** {clarification}"
+    if action == "replan":
+        updated_query_info += "\n\n*Re-analyzing query with a different search strategy...*"
+    elif action == "supplement":
+        updated_query_info += "\n\n*Retrying the same search with your updated input...*"
+    elif action == "accept":
+        updated_query_info += "\n\n*Using the partial result as the final answer.*"
+
+    # Show updated query immediately, before streaming starts
+    yield ("⏳ Resuming workflow...", "", gr.update(visible=False), "",
+           updated_query_info, "", "", metadata)
+
+    # Capture logs during resume with streaming
+    tee_stdout = TeeOutput(sys.stdout)
+    tee_stderr = TeeOutput(sys.stderr)
+    old_stdout, old_stderr = sys.stdout, sys.stderr
+    sys.stdout, sys.stderr = tee_stdout, tee_stderr
+
+    final_answer = "⏳ Processing..."
+    last_yield_time = time.time()
+
+    try:
+        print(f"\n{'='*60}")
+        print(f"▶️ HITL Resume: action={action}, content={clarification or '(none)'}")
+        print(f"{'='*60}\n")
+
+        for event in app.stream(Command(resume=response), config=config):
+            # Check for final answer in stream events
+            if isinstance(event, dict):
+                for node_name, node_result in event.items():
+                    if isinstance(node_result, dict) and 'final_answer' in node_result and node_result['final_answer']:
+                        final_answer = node_result['final_answer']
+                        print(f"\n🎯 Node '{node_name}' produced final answer")
+
+            # Throttled yield for real-time log updates
+            current_time = time.time()
+            if current_time - last_yield_time >= 0.1:
+                current_logs = tee_stdout.getvalue() + tee_stderr.getvalue()
+                last_yield_time = current_time
+                yield (final_answer, current_logs, gr.update(visible=False), "",
+                       updated_query_info, final_answer, current_logs, metadata)
+
+        print(f"\n{'='*60}")
+        print(f"✅ Resume Complete!")
+        print(f"{'='*60}\n")
+
+    except Exception as e:
+        import traceback
+        print(f"\n❌ Resume Error: {str(e)}")
+        print(traceback.format_exc())
+        final_answer = f"❌ Error during resume: {str(e)}"
+
+    finally:
+        sys.stdout, sys.stderr = old_stdout, old_stderr
+
+    complete_logs = tee_stdout.getvalue() + tee_stderr.getvalue()
+
+    # After resume, check if there's yet another interrupt
+    hitl_visible = False
+    hitl_msg = ""
+    try:
+        snapshot = app.get_state(config)
+        if snapshot.next:
+            hitl_visible = True
+            final_answer = "⏳ Another issue detected. Please respond below."
+            for task in snapshot.tasks:
+                if hasattr(task, 'interrupts') and task.interrupts:
+                    info = task.interrupts[0].value
+                    # Reuse the same user-friendly formatting
+                    missing = info.get('missing_conditions', [])
+                    diagnosis = info.get('diagnosis', '')
+                    reasoning = info.get('reasoning', '')
+                    diagnosis_labels = {
+                        "property_not_recognized": "Property name not recognized",
+                        "wrong_category": "Search category mismatch",
+                        "ambiguous_input": "Input needs clarification",
+                        "underspecified_concept": "Concept needs expansion to specific properties",
+                        "context_misrouted": "Term interpreted with wrong meaning",
+                        "partial_found": "Some products could not be identified",
+                    }
+                    suggested_expansions = info.get('suggested_expansions', [])
+                    hitl_msg = f"### Another issue was detected\n\n"
+                    hitl_msg += f"**What happened:** {diagnosis_labels.get(diagnosis, diagnosis)}\n\n"
+                    if missing:
+                        hitl_msg += "**Unresolved conditions:**\n"
+                        for cond in missing:
+                            hitl_msg += f"- {cond}\n"
+                    if suggested_expansions:
+                        hitl_msg += "\n**Suggested technical properties to query instead:**\n"
+                        for prop in suggested_expansions:
+                            hitl_msg += f"- `{prop}`\n"
+                    if reasoning:
+                        hitl_msg += f"\n**Analysis:** {reasoning}\n"
+                    break
+    except Exception:
+        pass
+
+    yield (final_answer, complete_logs, gr.update(visible=hitl_visible), hitl_msg,
+           updated_query_info, final_answer, complete_logs, metadata)
 
 
 def export_logs(logs, question, metadata=None):
@@ -389,6 +589,14 @@ custom_css = """
     border-radius: 10px;
     margin-top: 15px;
 }
+.hitl-panel {
+    background: linear-gradient(145deg, #fff8e1 0%, #fff3cd 100%);
+    border: 1px solid #ffc107;
+    border-radius: 12px;
+    padding: 20px;
+    margin-top: 12px;
+    box-shadow: 0 2px 8px rgba(255, 193, 7, 0.15);
+}
 """
 
 # Build the interface with Gradio Blocks
@@ -502,6 +710,25 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 elem_classes=["answer-box"]
             )
             
+            # HITL section (hidden by default, shown when Tier 2 triggers interrupt)
+            with gr.Group(visible=False, elem_classes=["hitl-panel"]) as hitl_group:
+                hitl_message = gr.Markdown("")
+                hitl_action = gr.Radio(
+                    choices=["accept", "supplement", "replan"],
+                    label="How would you like to proceed?",
+                    value="replan",
+                    info="Accept: use partial result | Supplement: correct/clarify your input | Replan: use a different search strategy"
+                )
+                hitl_input = gr.Textbox(
+                    label="Your clarification (optional for Accept, recommended for Supplement/Replan)",
+                    placeholder="e.g., 'AXIS License Plate Verifier is a software application, check compatibility instead'",
+                    lines=2
+                )
+                hitl_resume_btn = gr.Button("Resume Workflow", variant="primary")
+
+            # Shows the updated query after user makes HITL decision (visible after resume)
+            hitl_updated_query = gr.Markdown("", visible=True)
+
             # Feedback section
             with gr.Group(elem_classes=["feedback-section"]):
                 gr.Markdown("#### 💭 Was this answer helpful?")
@@ -594,26 +821,49 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     )
     
     # Main submission with streaming
+    # HITL check is merged into the final yield to avoid .then() loading overlay
+    stream_outputs = [
+        answer_output, logs_output, current_question, current_answer,
+        current_rating, feedback_status, current_logs, current_metadata,
+        hitl_group, hitl_message, hitl_action
+    ]
+
     def handle_submit_stream(question):
-        """Stream-enabled handler that yields real-time updates."""
+        """Stream-enabled handler that yields real-time updates + HITL check at the end."""
         if not question or question.strip() == "":
-            yield "⚠️ Please enter a question", "", "", "", None, "", "", {}
+            yield ("⚠️ Please enter a question", "", "", "", None, "", "", {},
+                   gr.update(visible=False), "", "replan")
             return
-        
-        # Use the streaming version of process_query
+
+        # Stream workflow updates — keep HITL hidden during processing
+        last_update = None
         for update in process_query_stream(question):
-            yield update
-    
+            last_update = update
+            yield update + (gr.update(), gr.update(), gr.update())
+
+        # After stream ends, check for HITL interrupt
+        if last_update:
+            metadata = last_update[7]
+            hitl_visibility, hitl_msg, hitl_suggested = check_hitl_interrupt(metadata)
+            yield last_update + (hitl_visibility, hitl_msg, hitl_suggested)
+
     submit_btn.click(
         fn=handle_submit_stream,
         inputs=[question_input],
-        outputs=[answer_output, logs_output, current_question, current_answer, current_rating, feedback_status, current_logs, current_metadata]
+        outputs=stream_outputs
     )
-    
+
     question_input.submit(
         fn=handle_submit_stream,
         inputs=[question_input],
-        outputs=[answer_output, logs_output, current_question, current_answer, current_rating, feedback_status, current_logs, current_metadata]
+        outputs=stream_outputs
+    )
+
+    # HITL resume handler (streaming)
+    hitl_resume_btn.click(
+        fn=handle_hitl_resume,
+        inputs=[hitl_action, hitl_input, current_metadata],
+        outputs=[answer_output, logs_output, hitl_group, hitl_message, hitl_updated_query, current_answer, current_logs, current_metadata]
     )
     
     # Export logs handler

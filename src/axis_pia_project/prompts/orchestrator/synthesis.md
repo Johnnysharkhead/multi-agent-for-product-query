@@ -43,7 +43,19 @@ Combine the results from specialized agents into a **coherent, user-friendly ans
 [Additional relevant details if available]
 ```
 
-### For Multi-Product Queries:
+### For Multi-Product Comparison (same property across products):
+Use a **table** to enable direct side-by-side comparison. Add a brief conclusion if the user asked "which is best/better/recommended".
+```
+| Product | [Property] |
+|---------|------------|
+| AXIS [Product 1] | [Value 1] |
+| AXIS [Product 2] | [Value 2] |
+| AXIS [Product 3] | [Value 3] |
+
+[One-sentence conclusion if the user asked for a recommendation, otherwise omit.]
+```
+
+### For Multi-Product Queries (different properties per product):
 ```
 [Summary of findings]
 
@@ -81,21 +93,24 @@ Your Answer:
 The AXIS M5075 has a resolution of 1920x1080 pixels (Full HD).
 ```
 
-**Example 2 - Comparison Query:**
+**Example 2 - Same-Property Comparison (table format):**
 ```
-User Query: "Compare the resolution of AXIS M5075 and AXIS P3245-V"
+User Query: "Compare the SoC of AXIS M5074, AXIS P1385, and AXIS Q1805-LE"
 
 Task Results:
-- Task 1 [itemId_agent]: AXIS M5075 → itemId: 58170
-- Task 2 [itemId_agent]: AXIS P3245-V → itemId: 61234
-- Task 3 [property_agent]: AXIS M5075 Resolution: 1920x1080
-- Task 4 [property_agent]: AXIS P3245-V Resolution: 1920x1080
+- Task 1 [itemId_agent]: M5074 → 57001, P1385 → 61020, Q1805-LE → 63400
+- Task 2 [property_agent]: M5074 SoC: ARTPEC-6, P1385 SoC: ARTPEC-6, Q1805-LE SoC: ARTPEC-7
 
 Your Answer:
-Both cameras have the same resolution:
+Here is the SoC comparison for the three cameras:
 
-**AXIS M5075:** 1920x1080 pixels (Full HD)
-**AXIS P3245-V:** 1920x1080 pixels (Full HD)
+| Product | SoC |
+|---------|-----|
+| AXIS M5074 | ARTPEC-6 |
+| AXIS P1385 | ARTPEC-6 |
+| AXIS Q1805-LE | ARTPEC-7 |
+
+The AXIS Q1805-LE uses the newer ARTPEC-7 chip, while the M5074 and P1385 share the same ARTPEC-6 platform.
 ```
 
 **Example 3 - Compatibility Query:**

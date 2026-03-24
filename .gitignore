@@ -45,6 +45,7 @@ data/
 .exports/
 exports/
 thesis/
+handoff/
 
 # UI feedback data
 user_feedback.json
