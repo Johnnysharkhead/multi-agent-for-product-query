@@ -12,6 +12,7 @@ from ..schema import AgentState
 from ..tools import get_property_distinct_values
 from ..tools import filter_item_based_on_properties_conditions
 from ..tools import convert_natural_language_to_property_conditions
+from ..tools import resolve_property_key
 from ..utils import print_agent_state_reflection
 
 
@@ -27,7 +28,7 @@ def filtering_property_agent(state: AgentState) -> Command:
     
     llm = LLMConfig.get_filtering_item_llm()
         
-    llm_with_tools = llm.bind_tools([get_property_distinct_values, filter_item_based_on_properties_conditions, convert_natural_language_to_property_conditions]) # bind all tools. Property key resolution is now handled via the Property Reference Table injected into the system prompt.
+    llm_with_tools = llm.bind_tools([get_property_distinct_values, filter_item_based_on_properties_conditions, convert_natural_language_to_property_conditions, resolve_property_key]) # bind all tools. resolve_property_key provides deterministic synonym lookup for Step 2.
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -107,6 +108,9 @@ def filtering_property_agent(state: AgentState) -> Command:
                         except Exception:
                             pass  # non-critical, tracking is best-effort
 
+
+                elif tool_call["name"] == "resolve_property_key":
+                    tool_result = resolve_property_key.invoke(tool_call["args"])
 
                 elif tool_call["name"] == "get_property_distinct_values":
                     tool_result = get_property_distinct_values.invoke(tool_call["args"])

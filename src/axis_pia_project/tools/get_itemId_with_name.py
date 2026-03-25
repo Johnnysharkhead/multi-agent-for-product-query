@@ -56,7 +56,7 @@ def api_query_base_on_name(item_name: str) -> str:
 
 @dataclass
 class APIConfig:
-    base_url: str = "https://gw-stage.int.csi-api.axis.com/int/pia_ext_stage/3.50.0"
+    base_url: str = "https://gw-stage.int.csi-api.axis.com/int/pia_ext_stage"
     timeout: int = 30
     retry_count: int = 3
     retry_delay: int = 2

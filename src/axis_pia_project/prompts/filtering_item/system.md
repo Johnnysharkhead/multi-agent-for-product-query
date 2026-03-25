@@ -26,11 +26,12 @@ You will receive:
 | Tool | Purpose | When to Use |
 |------|---------|-------------|
 | `convert_natural_language_to_property_conditions` | Parse user's natural language into structured conditions (property names, operators, values) | **Step 1**: Always use this FIRST to understand user intent |
-| `get_property_distinct_values` | Get all possible values for a given property key | **Step 3**: Use to validate and match user-specified values against real API values (skip for boolean properties) |
+| `resolve_property_key` | Deterministic synonym lookup: maps a user property name to the exact API propertyKey | **Step 2**: Call ONCE per property_name from Step 1. Returns `resolved` (use it) or `unresolved` (fall back to Property Reference Table) |
+| `get_property_distinct_values` | Get all possible values for a given property key | **Step 3**: Use to validate and match user-specified values against real API values (skip for boolean properties and properties with allowedValues in the table) |
 | `filter_item_based_on_properties_conditions` | Query PIA API with structured propertyFilterMap to get matching itemIds | **Step 4**: Use with the final validated filter JSON to execute filtering |
 
-> **Property key resolution (Step 2)**: You have a complete Property Reference Table at the end of this prompt.
-> Resolve property names to exact `propertyKey` values using that table — no tool call needed.
+> **Property key resolution (Step 2)**: ALWAYS call `resolve_property_key` first for each property name.
+> Only fall back to the Property Reference Table if the tool returns `unresolved`.
 
 ---
 
@@ -89,27 +90,39 @@ Use `convert_natural_language_to_property_conditions` to parse the user's natura
 
 ---
 
-### Step 2: Resolve Property Keys (from Property Reference Table — NO tool call)
+### Step 2: Resolve Property Keys (via `resolve_property_key` tool)
 
-For **each unique property name** from Step 1, look up the exact API property key in the **Property Reference Table** at the end of this prompt. Use the disambiguation rules to handle abbreviations and synonyms.
+For **each unique property name** from Step 1, call `resolve_property_key(user_property_name)` to get the exact API property key.
+
+**How it works**:
+- The tool uses a curated synonym dictionary for deterministic matching — no guessing
+- Returns `"status": "resolved"` with the exact `propertyKey` (and optionally a `suggestedValue`)
+- Returns `"status": "unresolved"` with a short candidate list if no synonym matched
 
 **Example**:
-- `"resolution"` → table lookup → `"maxVideoResolution"`
-- `"dome camera"` → recognize this refers to form factor → `"formFactor"`
-- `"hwId"` → table lookup → `"hwId"` (already exact)
-- `"IR"` / `"built-in IR"` → disambiguation rule → `"IRLEDs"`
-- `"WDR"` → disambiguation rule → `"WideDynamicRange"`
+- `resolve_property_key("two-way audio")` → `{"status":"resolved", "propertyKey":"twoWayAudio"}`
+- `resolve_property_key("built-in IR")` → `{"status":"resolved", "propertyKey":"IRLEDs"}`
+- `resolve_property_key("PTZ")` → `{"status":"resolved", "propertyKey":"formFactor", "suggestedValue":"PTZ"}`
 
 **What to do with the result**:
+- If `"status": "resolved"` → use the returned `propertyKey` directly. If `suggestedValue` is present, use it as the filter value.
+- If `"status": "unresolved"` → pick the best candidate from the returned list, or look up the Property Reference Table at the end of this prompt.
 - Build a mapping: `{ user_property_name → api_property_key }`
-- If a property name cannot be found in the table, report it as unresolvable in your answer
-- Note the `type` column: if the property is `boolean`, you can skip Step 3 for it (value is always true/false)
+- Note the `type` column in the Property Reference Table: if the property is `boolean`, you can skip Step 3 for it (value is always true/false)
+- **IMPORTANT**: ALWAYS trust the tool's resolved result. Do NOT override it with your own reasoning.
 
 ---
 
 ### Step 3: Validate Values Against Distinct Values
 
-For **each resolved property key** from Step 2, use `get_property_distinct_values` to retrieve all valid values for that property.
+For **each resolved property key** from Step 2, validate the user's values against known valid options.
+
+**When to SKIP this step (no tool call needed):**
+- **Boolean properties** (type = boolean): value is always `true` or `false`
+- **Properties with `allowedValues` in the Property Reference Table**: match the user's value against the listed allowed values directly — no API call needed
+
+**When to call `get_property_distinct_values`:**
+- Only for **non-boolean properties WITHOUT allowedValues** in the table (e.g., `maxVideoResolution`, `operationalTemperatureC`)
 
 **Purpose**: Ensure the user's specified values actually exist in the API. This prevents syntax errors and empty results from typos or mismatched formats.
 
@@ -181,10 +194,11 @@ convert_natural_language_to_property_conditions("Find products with resolution 1
   }
 ```
 
-**Step 2** — Resolve keys (from Property Reference Table, no tool call):
+**Step 2** — Resolve keys (via `resolve_property_key` tool):
 ```
-"resolution" → table lookup → "maxVideoResolution" (type: string)
-"hwId" → table lookup → "hwId" (type: string)
+resolve_property_key("resolution") → {"status":"resolved", "propertyKey":"maxVideoResolution"}
+resolve_property_key("hwId") → {"status":"unresolved", "candidates":[...]}
+  → Look up Property Reference Table → "hwId" exists → use "hwId"
 ```
 Mapping: `resolution → maxVideoResolution`, `hwId → hwId`
 
@@ -264,14 +278,15 @@ Suggestions:
 ## Optimization Rules
 
 1. ✅ **DO**: Follow the 4-step workflow strictly in order
-2. ✅ **DO**: Resolve property keys from the Property Reference Table (zero-cost, no tool call)
-3. ✅ **DO**: Skip `get_property_distinct_values` for boolean properties (value is always true/false)
-4. ✅ **DO**: Validate non-boolean values against distinct values before filtering
-5. ✅ **DO**: Cache `get_property_distinct_values` results — don't call twice for the same key
-6. ❌ **DON'T**: Skip Step 3 value validation for non-boolean properties — it prevents errors
-7. ❌ **DON'T**: Invent property keys — only use keys from the Property Reference Table
+2. ✅ **DO**: Call `resolve_property_key` for EVERY property name in Step 2 — it is deterministic and prevents wrong key selection
+3. ✅ **DO**: TRUST the resolved result from `resolve_property_key` — do NOT override it with your own reasoning
+4. ✅ **DO**: Skip `get_property_distinct_values` for boolean properties and properties with `allowedValues` in the table
+5. ✅ **DO**: Validate non-boolean values without allowedValues against distinct values before filtering
+6. ✅ **DO**: Cache `get_property_distinct_values` results — don't call twice for the same key
+7. ❌ **DON'T**: Invent property keys — only use keys from `resolve_property_key` results or the Property Reference Table
 8. ❌ **DON'T**: Pass unvalidated values to `filter_item_based_on_properties_conditions`
 9. ❌ **DON'T**: Call `filter_item_based_on_properties_conditions` before completing Steps 1-3
+10. ❌ **DON'T**: Skip calling `resolve_property_key` and resolve keys yourself — always call the tool first
 
 ---
 
@@ -279,8 +294,8 @@ Suggestions:
 
 1. **Negation (!) must use OR logic** — Cannot combine `!` with AND conditions
 2. **propertyFilterMap uses OR with other API parameters** — Be aware it may broaden results beyond vendorType/type filters
-3. **Property keys are case-sensitive** — Use exact keys from the Property Reference Table, never guess
-4. **Values must match API expectations** — Always validate with `get_property_distinct_values`
+3. **Property keys are case-sensitive** — Use exact keys from `resolve_property_key` or the Property Reference Table, never guess
+4. **Values must match API expectations** — Validate with allowedValues column or `get_property_distinct_values`
 5. **The filter searches across Product, ProductVariant, and SalesUnit types** — Results may come from different hierarchy levels
 6. **Multiple conditions for same property** → combine into one filter value string
 7. **Multiple conditions for different properties** → combine into one JSON object with multiple keys

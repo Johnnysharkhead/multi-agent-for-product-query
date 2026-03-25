@@ -67,7 +67,7 @@ def filter_item_based_on_properties_conditions(property_conditions: str) -> str:
 
 @dataclass
 class APIConfig:
-    base_url: str = "https://gw-stage.int.csi-api.axis.com/int/pia_ext_stage/3.31.0"
+    base_url: str = "https://gw-stage.int.csi-api.axis.com/int/pia_ext_stage"
     timeout: int = 30
     retry_count: int = 3
     retry_delay: int = 2
@@ -119,7 +119,7 @@ class itemIdFetcher:
                 "vendorType": "Axis",
                 #"q": "M50",
                 "supportedRegExp": "true", 
-                "pageLimit": 10,
+                "pageLimit": 100,
                 "pageNum": 1,
                 "propertyFilterMap": json.dumps(property_filter), # pass the property conditions to the API for filtering
                 "fields": "none,id,name"

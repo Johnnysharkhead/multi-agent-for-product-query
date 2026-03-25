@@ -18,6 +18,8 @@ from .filter_item_based_on_properties_conditions import filter_item_based_on_pro
 
 from .convert_natural_language_to_property_conditions import convert_natural_language_to_property_conditions
 
+from .resolve_property_key import resolve_property_key
+
 
 __all__ = [
     "get_basic_product_info",
@@ -30,5 +32,6 @@ __all__ = [
     "get_property_distinct_values",
     "get_all_properties",
     "filter_item_based_on_properties_conditions",
-    "convert_natural_language_to_property_conditions"
+    "convert_natural_language_to_property_conditions",
+    "resolve_property_key"
 ]

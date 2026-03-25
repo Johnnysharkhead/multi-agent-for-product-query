@@ -13,6 +13,6 @@ fi
 
 # Start the Gradio app
 echo "✅ Launching Gradio interface..."
-echo "🌐 The UI will open at: http://localhost:7860"
+echo "🌐 The UI will open at: http://localhost:8000 (Thank you Inna!)"
 echo ""
 python gradio_app.py
