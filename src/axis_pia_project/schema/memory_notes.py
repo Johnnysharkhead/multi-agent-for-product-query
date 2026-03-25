@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 
@@ -10,15 +11,29 @@ class MemoryNotes:
 
     def __init__(self, persist_dir: Path | None = None):
         self.notes: Dict[str, List[Dict[str, str]]] = {}
-        project_root = Path(__file__).resolve().parents[3]
-        self.persist_dir = persist_dir or (project_root / "feedback" / "memory_notes")
-        self.persist_dir.mkdir(parents=True, exist_ok=True)
+        persist_flag = os.getenv("MEMORY_NOTES_PERSIST", "0").lower()
+        self.persist_enabled = persist_flag in {"1", "true", "yes", "on"}
+
+        self.persist_dir: Path | None = None
+        if self.persist_enabled:
+            project_root = Path(__file__).resolve().parents[3]
+            self.persist_dir = persist_dir or (project_root / "feedback" / "memory_notes")
+            try:
+                self.persist_dir.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                self.persist_enabled = False
+                self.persist_dir = None
 
     def _agent_file_path(self, agent_name: str) -> Path:
         safe_name = "".join(ch if ch.isalnum() or ch in {"-", "_"} else "_" for ch in agent_name)
+        if self.persist_dir is None:
+            raise RuntimeError("Memory notes persistence is disabled.")
         return self.persist_dir / f"{safe_name}.json"
 
     def _load_agent_notes(self, agent_name: str) -> List[Dict[str, str]]:
+        if not self.persist_enabled:
+            return []
+
         file_path = self._agent_file_path(agent_name)
         if not file_path.exists():
             return []
@@ -72,6 +87,9 @@ class MemoryNotes:
 
 
     def _persist_agent_notes(self, agent_name: str):
+        if not self.persist_enabled:
+            return
+
         file_path = self._agent_file_path(agent_name)
         interactions = self.notes.get(agent_name, [])
         payload = {
@@ -123,12 +141,18 @@ class MemoryNotes:
 
     def clear_notes(self, agent_name: str):
         self.notes[agent_name] = []
+        if not self.persist_enabled:
+            return
+
         file_path = self._agent_file_path(agent_name)
         if file_path.exists():
             file_path.unlink()
 
     def clear_all_notes(self):
         self.notes = {}
+        if not self.persist_enabled or self.persist_dir is None:
+            return
+
         for file_path in self.persist_dir.glob("*.json"):
             if file_path.is_file():
                 file_path.unlink()

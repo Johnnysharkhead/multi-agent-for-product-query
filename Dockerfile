@@ -32,6 +32,7 @@ WORKDIR /app
 
 COPY gradio_app.py ./
 COPY start_ui.sh ./
+COPY properties-full-schema.json ./
 
 # Create non-root user for security
 RUN groupadd -r appuser && useradd -r -g appuser -u 1000 appuser && \
@@ -45,6 +46,7 @@ COPY --from=builder /install /usr/local
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app \
+    PROPERTY_SCHEMA_PATH=/app/properties-full-schema.json \
     GRADIO_HOST=0.0.0.0 \
     GRADIO_PORT=8080
 

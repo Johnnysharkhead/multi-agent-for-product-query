@@ -5,11 +5,34 @@ without needing the get_property_key tool call.
 """
 
 import json
+import os
 from pathlib import Path
 from functools import lru_cache
 
-# properties-full-schema.json lives at the project root
-_SCHEMA_PATH = Path(__file__).resolve().parents[3] / "properties-full-schema.json"
+
+def _resolve_schema_path() -> Path:
+    env_path = os.getenv("PROPERTY_SCHEMA_PATH")
+    candidates = []
+    if env_path:
+        candidates.append(Path(env_path))
+
+    current_file = Path(__file__).resolve()
+    candidates.extend([
+        Path.cwd() / "properties-full-schema.json",
+        Path("/app/properties-full-schema.json"),
+        current_file.parents[3] / "properties-full-schema.json",
+    ])
+
+    for candidate in candidates:
+        if candidate.exists() and candidate.is_file():
+            return candidate
+
+    searched = "\n".join(f"- {path}" for path in candidates)
+    raise FileNotFoundError(
+        "properties-full-schema.json not found. Checked:\n"
+        f"{searched}\n"
+        "Set PROPERTY_SCHEMA_PATH to an absolute file path if needed."
+    )
 
 
 @lru_cache(maxsize=1)
@@ -20,7 +43,8 @@ def load_property_reference_table() -> str:
 
     Cached so it's only built once per process.
     """
-    with open(_SCHEMA_PATH, encoding="utf-8") as f:
+    schema_path = _resolve_schema_path()
+    with open(schema_path, encoding="utf-8") as f:
         properties = json.load(f)
 
     lines = [
