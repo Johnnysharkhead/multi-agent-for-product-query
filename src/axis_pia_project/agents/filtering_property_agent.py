@@ -9,7 +9,6 @@ from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
 
-from ..tools import get_property_key
 from ..tools import get_property_distinct_values
 from ..tools import filter_item_based_on_properties_conditions
 from ..tools import convert_natural_language_to_property_conditions
@@ -17,6 +16,7 @@ from ..utils import print_agent_state_reflection
 
 
 from ..prompts import load_prompt
+from ..prompts.property_reference import build_property_reference_prompt_section
 
 filtering_property_agent_notes = MemoryNotes()
 
@@ -27,7 +27,7 @@ def filtering_property_agent(state: AgentState) -> Command:
     
     llm = LLMConfig.get_filtering_item_llm()
         
-    llm_with_tools = llm.bind_tools([get_property_key, get_property_distinct_values, filter_item_based_on_properties_conditions, convert_natural_language_to_property_conditions]) # bind all tools that might be used in the reasoning process of this agent, which gives the agent the ability to call these tools when needed based on the system prompt and the user query.
+    llm_with_tools = llm.bind_tools([get_property_distinct_values, filter_item_based_on_properties_conditions, convert_natural_language_to_property_conditions]) # bind all tools. Property key resolution is now handled via the Property Reference Table injected into the system prompt.
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -42,7 +42,7 @@ def filtering_property_agent(state: AgentState) -> Command:
         agent_input=task_input
     )
 
-    system_message = load_prompt("filtering_item/system.md")
+    system_message = load_prompt("filtering_item/system.md") + build_property_reference_prompt_section()
 
     # a tiny memory to store the conversation history within this agent only (Not AgentState for passing info amoing nodes.
     internal_messages = [
@@ -59,13 +59,9 @@ def filtering_property_agent(state: AgentState) -> Command:
     last_filter_results = None # to keep track of the last filter results, which can be used for reflection when the agent fails to make progress in the next iteration.
 
 
-    # --- Property key resolution tracking ---
+    # --- Property condition tracking ---
     # user_requested_properties: extracted from convert_natural_language_to_property_conditions output
-    # resolved_property_keys: successfully found via get_property_key
-    # failed_property_queries: queries that returned not-found (for error_details)
-    user_requested_properties = []   # ["outdoor ready", "4K video", "AXIS License Plate Verifier", ...]
-    resolved_property_keys = set()   # {"isOutdoorReady", "maxVideoResolution", ...}
-    failed_property_queries = []     # ["AXIS License Plate Verifier", "license plate verifier", ...]
+    user_requested_properties = []   # ["outdoor ready", "4K video", ...]
 
     
 
@@ -110,26 +106,6 @@ def filtering_property_agent(state: AgentState) -> Command:
                             print(f"📋 User requested properties: {user_requested_properties}")
                         except Exception:
                             pass  # non-critical, tracking is best-effort
-
-
-                elif tool_call["name"] == "get_property_key":
-                    tool_result = get_property_key.invoke(tool_call["args"])
-                    query_term = tool_call["args"].get("property_wanted", "")
-                    result_str = str(tool_result)
-                    if "✓" in result_str and "Property key found" in result_str:
-                        # Extract the resolved key name from the result
-                        try:
-                            key_line = [l for l in result_str.split("\n") if "Property key:" in l or "property key:" in l]
-                            if key_line:
-                                resolved_key = key_line[0].split("'")[-2] if "'" in key_line[0] else query_term
-                                resolved_property_keys.add(resolved_key)
-                        except Exception:
-                            resolved_property_keys.add(query_term)
-                        print(f"✓ Property key resolved for '{query_term}' (total resolved: {len(resolved_property_keys)})")
-                    else:
-                        failed_property_queries.append(query_term)
-                        print(f"✗ Property key not found for '{query_term}'")
-
 
 
                 elif tool_call["name"] == "get_property_distinct_values":
@@ -182,18 +158,10 @@ def filtering_property_agent(state: AgentState) -> Command:
         print(f"✗ {error_details}")
 
 
-    # 3. Some user-requested properties were never resolved to a valid property key.
-    #    Compare: user asked for N conditions, only M keys resolved → unresolved gap.
-    #    Report failed queries so Tier 2 can diagnose root cause (typo vs wrong dimension).
-    if error_type == "none" and user_requested_properties and len(resolved_property_keys) < len(user_requested_properties):
-        error_type = "not_found"
-        error_details = (
-            f"User requested {len(user_requested_properties)} property conditions "
-            f"{user_requested_properties}, but only {len(resolved_property_keys)} were resolved "
-            f"to valid property keys {list(resolved_property_keys)}. "
-            f"Failed queries: {failed_property_queries}"
-        )
-        print(f"✗ {error_details}")
+    # 3. Property key resolution is now handled by the LLM via the Property Reference Table
+    #    injected into the system prompt. If the LLM couldn't resolve a property, it will
+    #    mention it in the final_answer. The filter API error check (#2 above) catches
+    #    cases where an incorrect key was used.
 
 
     print_agent_state_reflection(state) # print the agent state for reflection after the agent finishes the task, which includes the completed tasks, pending tasks, and reflection log. This can help us understand the agent's behavior and identify any issues for further improvement.

@@ -604,15 +604,29 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     
     # Header
     gr.Markdown("""
-    # Axis PIA Assistant v1.1
-    
-    Get instant answers about Axis products powered by multi-agent AI
-    
-    ### 03/14 upgrade log: Support multi-condition product filtering, such as "List cameras that are outdoor ready, can do 4K video, have built-in IR and an IK10 rating."
-    
-    ### Note: There are some products that are searchable on PIA website but not retrievable via this external API. 
-    ### PIA engineering team are actively working on fixing this issue. Thank you for your understanding!
+    <div style="text-align: center; margin-bottom: 20px;">
+        <h1 style="color: #2d3748; margin-bottom: 8px;">Axis PIA Assistant v1.2</h1>
+        <p style="font-size: 16px; color: #4a5568;">Get instant answers about Axis products powered by multi-agent AI</p>
+    </div>
     """)
+
+    with gr.Accordion("🆕 Release Notes", open=True):
+        gr.Markdown("""
+        ### 03/25 Updates
+        * **Featured self-check on every task:** The system automatically reviews each step's result. If a product isn't found or a property isn't recognized, it catches the issue early instead of silently passing bad data.<br>
+        <span style="color:#666;">💡 *Example: when comparing Q1805-LE, Q1800-LE, and a misspelled model, the system won't skip the missing one.*</span>
+
+        * **Human-in-the-loop recovery:** When the system can't fully answer a query, it pauses and lets you choose: **Accept** the partial result, **Supplement** with a correction, or **Replan** with a different strategy.<br>
+        <span style="color:#666;">💡 *Example: asking "Would the S3016 support 4 Q6300-E cameras?" — **if Q6300-E isn't found, you can clarify "I mean P1445-LE instead"** and the workflow resumes automatically.*</span>
+
+        * **Smarter property matching:** Property lookups now use semantic matching, so terms like "IR" or "resolution" reliably map to the correct technical property on the first try.<br>
+        <span style="color:#666;">💡 *Example: Queries like "IR", "WDR", or "resolution" will resolve to the correct technical property without false matches or missed results.*</span>
+
+        ### 03/14 Updates
+        * **Multi-condition product filtering:** Support for complex queries like "List cameras that are outdoor ready, can do 4K video, have built-in IR and an IK10 rating".
+
+        **Limitations:** Some products searchable on the PIA web are not yet retrievable via this agent. The PIA engineering team is actively working on this. 
+        """)
     
     # Model Configuration Section
     gr.Markdown("---")
@@ -621,7 +635,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         reasoning_model_dropdown = gr.Dropdown(
             label="🤖 Reasoning Model (for planning and executing agents)",
             choices=[
-                "prisma_qwen3_coder",
+                "prisma_qwen_3.5",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
                 "prisma_g_claude_sonnet_4_5",
@@ -640,7 +654,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         synthesis_model_dropdown = gr.Dropdown(
             label="✨ Synthesis Model (for generating final answer)",
             choices=[
-                "prisma_qwen3_coder",
+                "prisma_qwen_3.5",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
                 "prisma_g_claude_sonnet_4_5",
@@ -651,7 +665,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 "prisma_gpt",
                 "prisma_gpt_5_mini"
             ],
-            value="prisma_qwen3_coder",
+            value="prisma_g_claude_haiku_4_5",
             interactive=True,
             scale=1
         )
@@ -659,7 +673,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         filtering_item_model_dropdown = gr.Dropdown(
             label="🔍 Filtering Item Model (for multi-condition filtering agent)",
             choices=[
-                "prisma_qwen3_coder",
+                "prisma_qwen_3.5",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
                 "prisma_g_claude_sonnet_4_5",

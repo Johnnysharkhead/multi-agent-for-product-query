@@ -43,10 +43,12 @@ Find out if requested property at the current given ItemId:
 | Tool | Purpose |
 |------|---------|
 | `get_all_properties` | **PREFERRED for comprehensive queries** - Get ALL properties and their values for a given itemId in one call. Use when user asks for "all specs", "complete specifications", or when you need to check multiple properties. |
-| `get_property_key` | Convert user-friendly property name → property key (e.g., "resolution" → "maxVideoResolution") |
 | `get_property` | Get specific property value for (itemId, propertyKey). Use for targeted single-property queries. |
 | `get_property_distinct_values` | Get all possible distinct values of a specific property across all products (no itemId needed, e.g., "How many resolutions are available?") |
 | `get_parent_hierarchy` | Get parentId and full parent chain for inheritance lookup when property is missing at current level |
+
+> **Property key resolution**: You have a complete Property Reference Table at the end of this prompt.
+> Resolve user property names to exact `propertyKey` values using that table — do NOT guess or invent keys.
 
 
 
@@ -71,18 +73,19 @@ Find out if requested property at the current given ItemId:
 
 ### Standard Property Query Workflow (for specific properties)
 
-1. **Map property name to property key** (ONE TIME ONLY)
-   - Use `get_property_key` to get the exact property key
-   - **CACHE THE RESULT** - Do NOT call this tool again for the same property
-   
+1. **Resolve property key from the Property Reference Table** (NO tool call needed)
+   - Look up the user's property name in the Property Reference Table at the end of this prompt
+   - Find the exact `propertyKey` — use the disambiguation rules for abbreviations and synonyms
+   - Example: user says "resolution" → table lookup → `maxVideoResolution`
+
 2. **FIRST Query property at current level**
-   - Use `get_property` with itemId and the cached property key
+   - Use `get_property` with itemId and the resolved property key
    - If found → Return result immediately
    - If not found → Proceed to step 3
-   
+
 3. **Query parent if needed**
    - Use `get_parent_hierarchy` to get parentId (ONE TIME PER ITEM)
-   - Use `get_property` with parentId and the same cached property key
+   - Use `get_property` with parentId and the same property key
    - Repeat until found or reach root level
 
 
@@ -101,11 +104,11 @@ Find out if requested property at the current given ItemId:
 
 ### Tool Call Optimization Rules
 
+- ✅ **DO**: Resolve property keys from the Property Reference Table (zero-cost, no tool call)
 - ✅ **DO**: Cache tool results and reuse them
-- ✅ **DO**: Use the property key from `get_property_key` in all subsequent `get_property` calls
-- ❌ **DON'T**: Call `get_property_key` multiple times for the same property
 - ❌ **DON'T**: Call `get_parent_hierarchy` multiple times for the same itemId
 - ❌ **DON'T**: Make redundant tool calls when you already have the information
+- ❌ **DON'T**: Invent property keys — only use keys from the Property Reference Table
 
 ---
 

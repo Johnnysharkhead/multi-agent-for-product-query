@@ -9,6 +9,10 @@ load_dotenv()
         
 class LLMConfig:
 
+    model_aliases = {
+        "prisma_qwen_3.5": "prisma_coder",
+    }
+
     reasoning_model = "prisma_g_claude_haiku_4_5"
     synthesis_model = "prisma_g_claude_haiku_4_5"
     filtering_item_model = "prisma_g_claude_sonnet_4_5"  # can be the same as reasoning_model or a different one optimized for structured output
@@ -44,15 +48,19 @@ class LLMConfig:
             **cls.base_config
         )
 
+    @classmethod
+    def resolve_model_alias(cls, model_name):
+        return cls.model_aliases.get(model_name, model_name)
+
 
     @classmethod
     def set_reasoning_model(cls, model_name):
-        cls.reasoning_model = model_name
+        cls.reasoning_model = cls.resolve_model_alias(model_name)
     
     @classmethod
     def set_synthesis_model(cls, model_name):
-        cls.synthesis_model = model_name
+        cls.synthesis_model = cls.resolve_model_alias(model_name)
 
     @classmethod
     def set_filtering_item_model(cls, model_name):
-        cls.filtering_item_model = model_name
+        cls.filtering_item_model = cls.resolve_model_alias(model_name)

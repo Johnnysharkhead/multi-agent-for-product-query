@@ -3,19 +3,17 @@ from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 from axis_pia_project.schema.memory_notes import MemoryNotes
-from axis_pia_project.schema.memory_notes import MemoryNotes
-from axis_pia_project.tools.get_property_distinct_value import get_property_distinct_values
 
 from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
 from ..tools import get_parent_hierarchy
 from ..tools import get_property
-from ..tools import get_property_key
 from ..tools import get_property_distinct_values
 from ..tools import get_all_properties
 
 from ..prompts import load_prompt
+from ..prompts.property_reference import build_property_reference_prompt_section
 
 property_agent_notes = MemoryNotes()
 
@@ -33,7 +31,7 @@ def property_agent(state: AgentState) -> Command:
     
     llm = LLMConfig.get_reasoning_llm()
         
-    llm_with_tools = llm.bind_tools([get_parent_hierarchy, get_property_key, get_property, get_property_distinct_values, get_all_properties]) # bind all tools that might be used in the reasoning process of this agent, which gives the agent the ability to call these tools when needed based on the system prompt and the user query.
+    llm_with_tools = llm.bind_tools([get_parent_hierarchy, get_property, get_property_distinct_values, get_all_properties]) # bind all tools that might be used in the reasoning process of this agent. Property key resolution is now handled via the Property Reference Table injected into the system prompt.
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -48,7 +46,7 @@ def property_agent(state: AgentState) -> Command:
         agent_input=task_input
     )
 
-    system_message = load_prompt("property_query/system.md")
+    system_message = load_prompt("property_query/system.md") + build_property_reference_prompt_section()
 
     # a tiny memory to store the conversation history within this agent only (Not AgentState for passing info amoing nodes.
     internal_messages = [
@@ -100,12 +98,9 @@ def property_agent(state: AgentState) -> Command:
                 
                 if tool_call["name"] == "get_parent_hierarchy":
                     tool_result = get_parent_hierarchy.invoke(tool_call["args"])
-                
+
                 elif tool_call["name"] == "get_all_properties":
                     tool_result = get_all_properties.invoke(tool_call["args"])
-                
-                elif tool_call["name"] == "get_property_key":
-                    tool_result = get_property_key.invoke(tool_call["args"])
 
                 elif tool_call["name"] == "get_property":
                     tool_result = get_property.invoke(tool_call["args"])

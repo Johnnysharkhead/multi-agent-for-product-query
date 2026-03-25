@@ -37,6 +37,10 @@ data/
 journals/
 test/
 exports/
+feedback/
+handoff/
+thesis/
+.claude/
 
 # Generated files
 user_feedback.json
