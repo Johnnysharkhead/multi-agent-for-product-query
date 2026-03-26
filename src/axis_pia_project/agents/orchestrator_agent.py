@@ -578,9 +578,10 @@ def handle_synthesizing(state: AgentState, config: RunnableConfig) -> Command:
     """
         
     llm = LLMConfig.get_synthesis_llm()
-    
+
     final_response = llm.invoke([
-        SystemMessage(content=full_prompt)
+        SystemMessage(content=synthesis_prompt),
+        HumanMessage(content=full_prompt.split("## Your Task Now", 1)[-1].strip() if "## Your Task Now" in full_prompt else full_prompt)
     ], config=config)
     
     final_answer = final_response.content.strip()
