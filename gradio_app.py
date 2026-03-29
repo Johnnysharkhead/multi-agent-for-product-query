@@ -646,7 +646,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 "prisma_gpt",
                 "prisma_gpt_5_mini"
             ],
-            value="prisma_g_claude_haiku_4_5",
+            value="prisma_qwen_3.5",
             interactive=True,
             scale=1
         )
@@ -665,7 +665,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 "prisma_gpt",
                 "prisma_gpt_5_mini"
             ],
-            value="prisma_g_claude_haiku_4_5",
+            value="prisma_qwen_3.5",
             interactive=True,
             scale=1
         )
@@ -684,7 +684,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 "prisma_gpt",
                 "prisma_gpt_5_mini"
             ],
-            value="prisma_g_claude_sonnet_4_5",
+            value="prisma_qwen_3.5",
             interactive=True,
             scale=1
         )
