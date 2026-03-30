@@ -83,7 +83,14 @@ class itemIdFetcher:
     
     def fetch_item(self, item_name: str) -> Dict[str, Any]:
 
-        typeList = ["Product", "ProductVariant", "SalesUnit"] # first-pass query order
+        detected_type = self._detect_requested_type(item_name)
+        normalized_name = self._normalize_item_name(item_name)
+
+        first_pass_default = ["Product", "ProductVariant", "SalesUnit"]
+        if detected_type:
+            typeList = [detected_type] + [t for t in first_pass_default if t != detected_type]
+        else:
+            typeList = first_pass_default
 
         for type_name in typeList:
             print(f"\nQuerying type: {type_name}")
@@ -91,7 +98,7 @@ class itemIdFetcher:
             api_call_parameters = {
                 "type": type_name,
                 "vendorType": "Axis",
-                "q": item_name,
+                "q": normalized_name,
                 "supportedRegExp": True, 
                 "pageLimit": 10,
                 "pageNum": 1,
@@ -110,7 +117,11 @@ class itemIdFetcher:
                 print(f"  → Error querying {type_name}: {e}")
                 continue
 
-        fallback_type = ["Model", "Series", "Lines"]
+        fallback_default = ["Model", "Series", "Line"]
+        if detected_type and detected_type in fallback_default:
+            fallback_type = [detected_type] + [t for t in fallback_default if t != detected_type]
+        else:
+            fallback_type = fallback_default
         print(f"\nNo results found in {typeList}, querying fallback type: {fallback_type}")
 
         for type_name in fallback_type:
@@ -119,7 +130,7 @@ class itemIdFetcher:
             fallback_parameters = {
                 "type": type_name,
                 "vendorType": "Axis",
-                "q": item_name,
+                "q": normalized_name,
                 "supportedRegExp": True,
                 "pageLimit": 10,
                 "pageNum": 1,
@@ -138,6 +149,44 @@ class itemIdFetcher:
 
         print(f"✗ No results found in any type.")
         return None
+
+    def _detect_requested_type(self, item_name: str) -> Optional[str]:
+        text = item_name.lower()
+        if "product variant" in text:
+            return "ProductVariant"
+        if "sales unit" in text:
+            return "SalesUnit"
+        if "series" in text:
+            return "Series"
+        if "model" in text:
+            return "Model"
+        if "line" in text:
+            return "Line"
+        if "product" in text:
+            return "Product"
+        return None
+
+    def _normalize_item_name(self, item_name: str) -> str:
+        normalized = item_name.strip()
+        suffixes = [
+            " product variant",
+            " sales unit",
+            " series",
+            " model",
+            " line",
+            " product",
+        ]
+
+        lower_name = normalized.lower()
+        for suffix in suffixes:
+            if lower_name.endswith(suffix):
+                normalized = normalized[: -len(suffix)].strip()
+                lower_name = normalized.lower()
+
+        if normalized.lower().startswith("axis "):
+            normalized = normalized[5:].strip()
+
+        return normalized or item_name
     
 
     

@@ -42,6 +42,7 @@ Vendor → Line → Series → Family/Model → Product → Product Variant → 
 4. **Handle variations** — "AXIS M5075", "M5075", all refer to the same thing
 5. **Preserve suffixes** — "-E", "-V", "-LVE" are meaningful distinctions for specific products
 6. **Accept series-level queries** — "M50", "P33" are valid queries for series-level itemIds
+7. **Preserve hierarchy words for lookup** — If user says "Q35 Series" / "M5000 model" / "P Line", pass the FULL phrase to `api_query_base_on_name` first; only fallback to trimmed core term if the first lookup fails
 
 ## Examples
 

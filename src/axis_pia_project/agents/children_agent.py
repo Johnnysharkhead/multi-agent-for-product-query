@@ -3,13 +3,12 @@ from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 from axis_pia_project.schema.memory_notes import MemoryNotes
-from axis_pia_project.tools import get_child_relations
 from axis_pia_project.utils import print_agent_state
 
 from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
-from ..tools import get_product_relations, get_child_relations 
+from ..tools import filter_item_based_on_properties_with_scope
 from ..prompts import load_prompt
 
 children_agent_notes = MemoryNotes()
@@ -22,7 +21,7 @@ def children_agent(state: AgentState) -> Command:
     
     llm = LLMConfig.get_reasoning_llm()
   
-    llm_with_tools = llm.bind_tools([get_child_relations])
+    llm_with_tools = llm.bind_tools([filter_item_based_on_properties_with_scope])
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -67,10 +66,8 @@ def children_agent(state: AgentState) -> Command:
             for tool_call in response.tool_calls:
                 print(f"  [Tool calling] {tool_call['name']} with args: {tool_call['args']}")
                 
-                if tool_call["name"] == "get_product_relations":
-                    tool_result = get_product_relations.invoke(tool_call["args"])
-                elif tool_call["name"] == "get_child_relations":
-                    tool_result = get_child_relations.invoke(tool_call["args"])
+                if tool_call["name"] == "filter_item_based_on_properties_with_scope":
+                    tool_result = filter_item_based_on_properties_with_scope.invoke(tool_call["args"])
                 else:
                     raise ValueError(f"Unexpected tool name: {tool_call['name']}")
                 

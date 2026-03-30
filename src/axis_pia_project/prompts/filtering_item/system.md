@@ -29,6 +29,7 @@ You will receive:
 | `resolve_property_key` | Deterministic synonym lookup: maps a user property name to the exact API propertyKey | **Step 2**: Call ONCE per property_name from Step 1. Returns `resolved` (use it) or `unresolved` (fall back to Property Reference Table) |
 | `get_property_distinct_values` | Get all possible values for a given property key | **Step 3**: Use to validate and match user-specified values against real API values (skip for boolean properties and properties with allowedValues in the table) |
 | `filter_item_based_on_properties_conditions` | Query PIA API with structured propertyFilterMap to get matching itemIds | **Step 4**: Use with the final validated filter JSON to execute filtering |
+| `filter_item_based_on_properties_with_scope` | Query PIA API with BOTH propertyFilterMap and a scope root (e.g., M50 Series / M5000 Model) | **Step 4 (scoped)**: Use when user explicitly limits search to a range/scope |
 
 > **Property key resolution (Step 2)**: ALWAYS call `resolve_property_key` first for each property name.
 > Only fall back to the Property Reference Table if the tool returns `unresolved`.
@@ -176,6 +177,91 @@ For each property key, combine its conditions into a single value string:
 
 **Call**: `filter_item_based_on_properties_conditions('{"maxVideoResolution": "1920x1080", "hwId": "7E7.1 OR 7E7.2"}')`
 
+### Step 4 (Scoped Search)
+
+If user explicitly specifies a scope/range (examples: "under M50 Series", "within M5000 model", "in AXIS M50"), call:
+
+`filter_item_based_on_properties_with_scope`
+
+Use JSON format:
+
+```json
+{
+  "propertyFilterMap": {"maxVideoResolution": "1920x1080", "hwId": "7E7.1 OR 7E7.2"},
+  "scopeQuery": "M50",
+  "scopeType": "Series",
+  "granularity": ["Series", "Model", "Product", "ProductVariant", "SalesUnit"],
+  "depth": 8,
+  "subNodesAsRoot": false,
+  "includesubcategories": true,
+  "vendorType": "Axis"
+}
+```
+
+Notes:
+- For scope-specific requests, prefer the scoped tool instead of the global filter tool.
+- If user asks for full scoped tree content, set granularity to include all hierarchy levels.
+- If user asks only Product/ProductVariant in scope, set granularity to `["Product", "ProductVariant"]`.
+- If user asks hierarchy-level counting/listing by type (e.g., "How many Sales Units under M Lines?") and gives no property condition, call scoped tool directly without `propertyFilterMap`, and set granularity to the target type (e.g., `["SalesUnit"]`).
+- Default hierarchy strategy: unless explicitly requested otherwise, prioritize single-call full-tree retrieval (`queryMode="hierarchy_only"`, `hierarchyMode="full_tree"`) over recursive direct-children expansion.
+
+### Scope-only (No Property Conditions) Shortcut
+
+When the request is scope-constrained and type-constrained but has no explicit property conditions, skip Steps 1-3 and call:
+
+```json
+filter_item_based_on_properties_with_scope('{"queryMode": "hierarchy_only", "hierarchyMode": "full_tree", "scopeQuery": "M Lines", "scopeType": "Line", "granularity": ["SalesUnit"], "depth": 8, "subNodesAsRoot": false, "includesubcategories": true, "vendorType": "Axis"}')
+```
+
+Then count returned items directly.
+
+### Scoped Property Comparison Candidate Shortcut (Non-Filtering)
+
+For scope-based property comparison questions (not just largest/smallest), first retrieve candidates only:
+
+```json
+filter_item_based_on_properties_with_scope('{"queryMode": "hierarchy_only", "hierarchyMode": "full_tree", "scopeQuery": "M30 Series", "scopeType": "Series", "granularity": ["Product", "ProductVariant"], "depth": 8, "subNodesAsRoot": false, "includesubcategories": true, "vendorType": "Axis"}')
+```
+
+Then pass candidate itemIds to `property_agent` for property querying and comparison.
+
+Applicable intents include:
+- compare X across products in Y scope
+- rank/sort products in Y scope by X
+- best/worst/top/bottom by X in Y scope
+
+Important:
+- This shortcut is for candidate retrieval + downstream comparison.
+- Do NOT convert these comparison intents into `propertyFilterMap` conditions unless the user explicitly asks to filter by thresholds/boolean constraints.
+
+### Tool Selection Quick Examples
+
+**Example A — Global property filtering (use global tool)**
+
+User query:
+`Find products with hwId 7E7.1 or 7E7.2`
+
+Step 4 call:
+```json
+filter_item_based_on_properties_conditions('{"hwId": "7E7.1 OR 7E7.2"}')
+```
+
+Why:
+- User did not specify a scope/range root (no M50 Series / M5000 Model constraint).
+
+**Example B — Scoped property filtering (use scoped tool)**
+
+User query:
+`Within M5000 model, find items with hwId 7E7.1 or 7E7.2`
+
+Step 4 call:
+```json
+filter_item_based_on_properties_with_scope('{"propertyFilterMap": {"hwId": "7E7.1 OR 7E7.2"}, "scopeQuery": "M5000", "scopeType": "Model", "granularity": ["Model", "Product", "ProductVariant", "SalesUnit"], "depth": 8, "subNodesAsRoot": false, "includesubcategories": true, "vendorType": "Axis"}')
+```
+
+Why:
+- User explicitly constrained the search to a scope root (`M5000` model).
+
 ---
 
 ## Complete Workflow Example
@@ -287,6 +373,7 @@ Suggestions:
 8. ❌ **DON'T**: Pass unvalidated values to `filter_item_based_on_properties_conditions`
 9. ❌ **DON'T**: Call `filter_item_based_on_properties_conditions` before completing Steps 1-3
 10. ❌ **DON'T**: Skip calling `resolve_property_key` and resolve keys yourself — always call the tool first
+11. ✅ **DO**: If the user specifies a scope/range (Series/Model/etc.), use `filter_item_based_on_properties_with_scope` in Step 4
 
 ---
 

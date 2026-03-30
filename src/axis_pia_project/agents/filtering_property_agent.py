@@ -11,6 +11,7 @@ from ..schema import AgentState
 
 from ..tools import get_property_distinct_values
 from ..tools import filter_item_based_on_properties_conditions
+from ..tools import filter_item_based_on_properties_with_scope
 from ..tools import convert_natural_language_to_property_conditions
 from ..tools import resolve_property_key
 from ..utils import print_agent_state_reflection
@@ -28,7 +29,13 @@ def filtering_property_agent(state: AgentState) -> Command:
     
     llm = LLMConfig.get_filtering_item_llm()
         
-    llm_with_tools = llm.bind_tools([get_property_distinct_values, filter_item_based_on_properties_conditions, convert_natural_language_to_property_conditions, resolve_property_key]) # bind all tools. resolve_property_key provides deterministic synonym lookup for Step 2.
+    llm_with_tools = llm.bind_tools([
+        get_property_distinct_values,
+        filter_item_based_on_properties_conditions,
+        filter_item_based_on_properties_with_scope,
+        convert_natural_language_to_property_conditions,
+        resolve_property_key,
+    ]) # bind all tools. resolve_property_key provides deterministic synonym lookup for Step 2.
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -117,6 +124,10 @@ def filtering_property_agent(state: AgentState) -> Command:
 
                 elif tool_call["name"] == "filter_item_based_on_properties_conditions":
                     tool_result = filter_item_based_on_properties_conditions.invoke(tool_call["args"])
+                    last_filter_results = str(tool_result)
+
+                elif tool_call["name"] == "filter_item_based_on_properties_with_scope":
+                    tool_result = filter_item_based_on_properties_with_scope.invoke(tool_call["args"])
                     last_filter_results = str(tool_result)
              
 

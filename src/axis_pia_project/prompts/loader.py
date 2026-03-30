@@ -29,7 +29,7 @@ class PromptLoader:
     
     def __init__(self, base_dir: Optional[Path] = None):
         self.base_dir = base_dir or PROMPTS_DIR
-        self._cache: Dict[str, str] = {}
+        self._cache: Dict[str, tuple[str, float]] = {}
     
     def load(self, prompt_path: str, variables: Optional[Dict[str, str]] = None) -> str:
         """
@@ -49,10 +49,15 @@ class PromptLoader:
         
         # Use cache for frequently loaded prompts
         cache_key = str(full_path)
-        if cache_key not in self._cache:
-            self._cache[cache_key] = full_path.read_text(encoding="utf-8")
-        
-        prompt = self._cache[cache_key]
+        current_mtime = full_path.stat().st_mtime
+
+        cached = self._cache.get(cache_key)
+        if cached is None or cached[1] != current_mtime:
+            prompt_text = full_path.read_text(encoding="utf-8")
+            self._cache[cache_key] = (prompt_text, current_mtime)
+            prompt = prompt_text
+        else:
+            prompt = cached[0]
         
         # Substitute variables if provided
         if variables:
