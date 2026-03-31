@@ -16,8 +16,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY pyproject.toml ./
 COPY src/ ./src/
 
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
-    pip install --no-cache-dir --prefix=/install .
+# Use a venv so ALL dependencies (including transitive ones) are isolated
+RUN python -m venv /venv && \
+    /venv/bin/pip install --no-cache-dir --upgrade pip setuptools wheel && \
+    /venv/bin/pip install --no-cache-dir .
 
 # Stage 2: Runtime
 FROM python:3.12-slim
@@ -39,8 +41,8 @@ RUN groupadd -r appuser && useradd -r -g appuser -u 1000 appuser && \
     mkdir -p /app/exports && \
     chown -R appuser:appuser /app
 
-# Copy installed packages from builder
-COPY --from=builder /install /usr/local
+# Copy the entire venv from builder (all deps are self-contained)
+COPY --from=builder /venv /venv
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
@@ -48,7 +50,8 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
     PROPERTY_SCHEMA_PATH=/app/properties-full-schema.json \
     GRADIO_HOST=0.0.0.0 \
-    GRADIO_PORT=8080
+    GRADIO_PORT=8080 \
+    PATH="/venv/bin:$PATH"
 
 # Switch to non-root user
 USER appuser

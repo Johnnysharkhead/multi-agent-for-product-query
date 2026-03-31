@@ -4,11 +4,10 @@
 echo "🚀 Starting Axis Product Information Assistant UI..."
 echo ""
 
-# Check if gradio is installed
+# Verify gradio is installed (should be pre-installed in the image)
 if ! python -c "import gradio" 2>/dev/null; then
-    echo "📦 Gradio not found. Installing UI dependencies..."
-    pip install -r ui-requirements.txt
-    echo ""
+    echo "❌ Gradio not found. Please rebuild the Docker image."
+    exit 1
 fi
 
 # Start the Gradio app
