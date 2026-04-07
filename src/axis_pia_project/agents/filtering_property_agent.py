@@ -2,9 +2,6 @@ from langchain_core.messages import AIMessage, SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
-from axis_pia_project.schema.memory_notes import MemoryNotes
-
-
 from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
@@ -12,15 +9,12 @@ from ..schema import AgentState
 from ..tools import get_property_distinct_values
 from ..tools import filter_item_based_on_properties_conditions
 from ..tools import filter_item_based_on_properties_with_scope
-from ..tools import convert_natural_language_to_property_conditions
 from ..tools import resolve_property_key
 from ..utils import print_agent_state_reflection
 
 
 from ..prompts import load_prompt
 from ..prompts.property_reference import build_property_reference_prompt_section
-
-filtering_property_agent_notes = MemoryNotes()
 
 def filtering_property_agent(state: AgentState) -> Command:
     """
@@ -33,9 +27,8 @@ def filtering_property_agent(state: AgentState) -> Command:
         get_property_distinct_values,
         filter_item_based_on_properties_conditions,
         filter_item_based_on_properties_with_scope,
-        convert_natural_language_to_property_conditions,
         resolve_property_key,
-    ]) # bind all tools. resolve_property_key provides deterministic synonym lookup for Step 2.
+    ]) # Step 1 (NL parsing) is now handled directly by the LLM — no tool call needed.
     
     task_input = state.get("current_task_input", "")
     task_id = state.get("current_task_id")
@@ -44,11 +37,6 @@ def filtering_property_agent(state: AgentState) -> Command:
     # task_input comes from the agent state --- "current_task_input": enriched_input,
     # enriched_input = build_enriched_task_input(next_task, state["completed_tasks_id_and_results"])
     user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}" 
-
-    filtering_property_agent_notes.add_note(
-        agent_name="filtering_property_agent",
-        agent_input=task_input
-    )
 
     system_message = load_prompt("filtering_item/system.md") + build_property_reference_prompt_section()
 
@@ -64,14 +52,9 @@ def filtering_property_agent(state: AgentState) -> Command:
 
     error_type = "none"
     error_details = ""
-    last_filter_results = None # to keep track of the last filter results, which can be used for reflection when the agent fails to make progress in the next iteration.
+    last_filter_results = None  # to keep track of the last filter results for post-loop error detection
 
 
-    # --- Property condition tracking ---
-    # user_requested_properties: extracted from convert_natural_language_to_property_conditions output
-    user_requested_properties = []   # ["outdoor ready", "4K video", ...]
-
-    
 
     for iteration in range(1, MAX_ITERATIONS + 1):
         
@@ -96,27 +79,7 @@ def filtering_property_agent(state: AgentState) -> Command:
                 print(f"[Tool calling...] <<{tool_call['name']}>> with arguments: {tool_call['args']}]\n")
 
 
-                if tool_call["name"] == "convert_natural_language_to_property_conditions":
-                    tool_result = convert_natural_language_to_property_conditions.invoke(tool_call["args"])
-                    if "error" in str(tool_result):
-                        error_type = "parse_error"
-                        error_details = f"Error in convert_natural_language_to_property_conditions tool call with arguments {tool_call['args']}: {tool_result}"
-                        print(f"✗ {error_details}")
-                    else:
-                        # Extract user's original property names as the baseline for tracking
-                        try:
-                            import json as _json
-                            parsed_conditions = _json.loads(str(tool_result))
-                            user_requested_properties = [
-                                c["property_name"] for c in parsed_conditions.get("conditions", [])
-                                if c.get("property_name")
-                            ]
-                            print(f"📋 User requested properties: {user_requested_properties}")
-                        except Exception:
-                            pass  # non-critical, tracking is best-effort
-
-
-                elif tool_call["name"] == "resolve_property_key":
+                if tool_call["name"] == "resolve_property_key":
                     tool_result = resolve_property_key.invoke(tool_call["args"])
 
                 elif tool_call["name"] == "get_property_distinct_values":
@@ -139,21 +102,7 @@ def filtering_property_agent(state: AgentState) -> Command:
                         tool_call_id = tool_call["id"])
                 )
 
-                # for monitoring and debugging
-                filtering_property_agent_notes.add_note(
-                    agent_name="filtering_property_agent",
-                    tool_call=tool_call["name"],
-                    tool_results=str(tool_result)
-                )
-            
             print(f"\n")
-
-
-        # for monitoring and debugging
-        filtering_property_agent_notes.add_note(
-            agent_name="filtering_property_agent",
-            tool_results=tool_result
-        )
 
 
 

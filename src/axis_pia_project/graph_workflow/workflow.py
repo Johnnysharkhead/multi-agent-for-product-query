@@ -5,7 +5,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 
 from ..schema import AgentState
-from ..agents import orchestrator_agent, itemId_extraction_agent, property_agent, relation_agent, children_agent, filtering_property_agent
+from ..agents import orchestrator_agent, itemId_extraction_agent, property_agent, relation_agent, children_agent, filtering_property_agent, partNum_agent
 
 from ..config import get_langfuse_handler
 
@@ -20,6 +20,7 @@ def create_agent_graph(enable_langfuse: bool = True):
     workflow.add_node("relation_agent", relation_agent)
     workflow.add_node("children_agent", children_agent)
     workflow.add_node("filtering_property_agent", filtering_property_agent)
+    workflow.add_node("partNum_agent", partNum_agent)
 
     workflow.add_edge(START, "orchestrator_agent")
 

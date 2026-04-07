@@ -11,6 +11,6 @@ Following industry best practices:
 """
 
 from .loader import PromptLoader, load_prompt, get_prompt_registry
-from .property_reference import build_property_reference_prompt_section
+from .property_reference import build_property_reference_prompt_section, build_property_reference_prompt_section_slim
 
-__all__ = ["PromptLoader", "load_prompt", "get_prompt_registry", "build_property_reference_prompt_section"]
+__all__ = ["PromptLoader", "load_prompt", "get_prompt_registry", "build_property_reference_prompt_section", "build_property_reference_prompt_section_slim"]

@@ -170,7 +170,22 @@ def handle_executing(state: AgentState, config: RunnableConfig) -> Command:
                 has_downstream_dependents(current_task_id, pending_tasks)
                 or len(remaining_pending) == 0  # last task before synthesis
             )
-            run_tier2 = is_critical
+            if is_critical:
+                # Skip Tier 2 for obviously complete results to save one LLM round-trip.
+                # Only run Tier 2 when result quality is uncertain (e.g., filtering_property_agent
+                # which may silently return wrong results due to incorrect property keys).
+                result_text = str(latest_result.get("result", ""))
+                agent_name = latest_result.get("agent", "")
+                if agent_name == "itemId_agent" and result_text.strip() and not result_text.startswith("Error"):
+                    # Valid itemIds returned — no semantic ambiguity to evaluate
+                    run_tier2 = False
+                elif agent_name in ("relation_agent", "children_agent") and len(result_text) > 20 and not result_text.startswith("Error"):
+                    # Non-empty relation/hierarchy result — straightforward to evaluate locally
+                    run_tier2 = False
+                else:
+                    run_tier2 = True
+            else:
+                run_tier2 = False
 
 
         if run_tier2:
@@ -400,7 +415,8 @@ def handle_executing(state: AgentState, config: RunnableConfig) -> Command:
         "property_agent": "property_query_agent",
         "relation_agent": "relation_agent",
         "children_agent": "children_agent",
-        "filtering_property_agent": "filtering_property_agent"
+        "filtering_property_agent": "filtering_property_agent",
+        "partNum_agent": "partNum_agent"
     }
 
     enriched_input = build_enriched_task_input(next_task, completed_results, skipped_tasks)
@@ -562,26 +578,19 @@ def handle_synthesizing(state: AgentState, config: RunnableConfig) -> Command:
     if hitl_clarification:
         user_query = f"{user_query}\n\n[User clarification during workflow]: {hitl_clarification}"
 
-    full_prompt = f"""
-    {synthesis_prompt}
+    human_content = f"""**User Query:** {user_query}
 
-    ---
+**Task Results:**
+{task_results}
+{skipped_warning}
+**Your Response:** (Provide a clear, professional answer following the guidelines above)
+"""
 
-    ## Your Task Now
-
-    **User Query:** {user_query}
-
-    **Task Results:**
-    {task_results}
-    {skipped_warning}
-    **Your Response:** (Provide a clear, professional answer following the guidelines above)
-    """
-        
     llm = LLMConfig.get_synthesis_llm()
 
     final_response = llm.invoke([
         SystemMessage(content=synthesis_prompt),
-        HumanMessage(content=full_prompt.split("## Your Task Now", 1)[-1].strip() if "## Your Task Now" in full_prompt else full_prompt)
+        HumanMessage(content=human_content)
     ], config=config)
     
     final_answer = final_response.content.strip()

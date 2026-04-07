@@ -2,7 +2,6 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
-from axis_pia_project.schema.memory_notes import MemoryNotes
 from axis_pia_project.utils import print_agent_state
 
 from ..config.llm_config import LLMConfig
@@ -11,8 +10,6 @@ from ..schema import AgentState
 from ..tools import get_product_relations, get_parent_hierarchy
 
 from ..prompts import load_prompt
-
-relation_agent_notes = MemoryNotes()
 
 def relation_agent(state: AgentState) -> Command:
     """
@@ -28,13 +25,6 @@ def relation_agent(state: AgentState) -> Command:
     task_id = state.get("current_task_id")
     
     user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}"
-
-    # for monitoring and debugging
-    relation_agent_notes.add_note(
-        agent_name="relation_agent",
-        agent_input=task_input
-       
-    )
 
     system_message = load_prompt("relation_query/system.md")
 
@@ -84,15 +74,6 @@ def relation_agent(state: AgentState) -> Command:
             
             print()
 
-            # for monitoring and debugging
-            relation_agent_notes.add_note(
-                agent_name="relation_agent",
-                tool_call=tool_call["name"],
-                tool_results=str(tool_result)
-            )
-
-
-
     # Determine error status
     error_type = "none"
     error_details = ""
@@ -101,12 +82,6 @@ def relation_agent(state: AgentState) -> Command:
         final_answer = "Unable to retrieve relation information after maximum iterations."
         error_type = "reach_max_iterations"
         error_details = f"Reached maximum iterations ({MAX_ITERATIONS})"
-
-    # for monitoring and debugging
-    relation_agent_notes.add_note(
-        agent_name="relation_agent",
-        agent_output=final_answer
-    )
 
     # Update state and monitor changes
     updated_state = {

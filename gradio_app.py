@@ -15,9 +15,6 @@ from uuid import uuid4
 from langgraph.types import Command
 from axis_pia_project.graph_workflow import create_agent_graph
 from axis_pia_project.schema import create_initial_state
-from axis_pia_project.schema.memory_notes import MemoryNotes
-
-
 # Initialize the agent graph once at startup
 print("\n" + "="*60)
 print("🔧 Initializing agent graph...")
@@ -59,8 +56,6 @@ def process_query(message):
     if not message or message.strip() == "":
         return "Please enter a question.", "", ""
 
-    MemoryNotes().clear_all_notes()
-    
     # Set up output capture (while still printing to console)
     tee_stdout = TeeOutput(sys.stdout)
     tee_stderr = TeeOutput(sys.stderr)
@@ -121,8 +116,6 @@ def process_query_stream(message):
         yield "Please enter a question", "", "", "", None, "", "", {}
         return
 
-    MemoryNotes().clear_all_notes()
-    
     # Get current model configuration
     from axis_pia_project.config.llm_config import LLMConfig
     reasoning_model = LLMConfig.reasoning_model

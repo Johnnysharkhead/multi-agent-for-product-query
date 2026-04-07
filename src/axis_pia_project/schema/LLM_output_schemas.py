@@ -8,8 +8,8 @@ class Task(BaseModel):
 
     task_id: int = Field(description="current task id, start from 1")
 
-    agent_choose: Literal["itemId_agent", "property_agent", "relation_agent", "children_agent", "filtering_property_agent"] = Field(
-        description="The worker agent chosen by the orchestrator agent to execute this task. It can be one of the following: itemId_agent, property_agent, relation_agent, children_agent."
+    agent_choose: Literal["itemId_agent", "property_agent", "relation_agent", "children_agent", "filtering_property_agent", "partNum_agent"] = Field(
+        description="The worker agent chosen by the orchestrator agent to execute this task. It can be one of the following: itemId_agent, property_agent, relation_agent, children_agent, filtering_property_agent, partNum_agent."
     )
     
     input: str = Field(description="the input for the worker agent to execute this task.")

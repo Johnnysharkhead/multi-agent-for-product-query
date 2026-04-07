@@ -42,7 +42,7 @@ def load_property_reference_table() -> str:
     with columns: propertyKey | propertyName | type | allowedValues.
 
     Only includes properties tagged with 'prodsel' (product selector),
-    reducing the table from ~526 to ~249 entries for better signal-to-noise.
+    reducing the table from 526 to 249 entries for better signal-to-noise.
 
     Cached so it's only built once per process.
     """
@@ -55,7 +55,6 @@ def load_property_reference_table() -> str:
         "|-------------|-------------|------|---------------|",
     ]
     for prop in properties:
-        # L1: Only include prodsel-tagged properties (used in product selection)
         if "prodsel" not in prop.get("tags", []):
             continue
 
@@ -63,7 +62,6 @@ def load_property_reference_table() -> str:
         name = prop.get("propertyName", "")
         ptype = prop.get("type", "")
 
-        # L2: Include allowedValues so LLM can see valid values without API call
         allowed = prop.get("allowedValues") or []
         if allowed:
             values_str = ", ".join(av.get("value", "") for av in allowed[:15])
@@ -79,13 +77,43 @@ def load_property_reference_table() -> str:
     return "\n".join(lines)
 
 
+@lru_cache(maxsize=1)
+def load_property_reference_table_slim() -> str:
+    """
+    Slim 3-column variant (propertyKey | propertyName | type) without allowedValues.
+    Used by property_agent which only needs to resolve property keys, not filter by values.
+    Saves ~2000-4000 tokens per property_agent invocation.
+    Cached so it's only built once per process.
+    """
+    schema_path = _resolve_schema_path()
+    with open(schema_path, encoding="utf-8") as f:
+        properties = json.load(f)
+
+    lines = [
+        "| propertyKey | propertyName | type |",
+        "|-------------|-------------|------|",
+    ]
+    for prop in properties:
+        if "prodsel" not in prop.get("tags", []):
+            continue
+
+        key = prop.get("propertyKey", "")
+        name = prop.get("propertyName", "")
+        ptype = prop.get("type", "")
+        lines.append(f"| {key} | {name} | {ptype} |")
+
+    return "\n".join(lines)
+
+
 
 PROPERTY_DISAMBIGUATION_RULES = """
 **Resolution Rules:**
 1. ONLY use propertyKey values from the table below. NEVER invent or guess a key.
+
 2. If the user's wording is ambiguous (e.g., "resolution"), prefer the most commonly
    queried variant (maxVideoResolution) unless context clearly indicates otherwise
    (e.g., "HDMI resolution" → maxHDMIresolution).
+
 3. Recognize common abbreviations and synonyms — organized by category:
 
    **Form Factor & Camera Type:**
@@ -179,6 +207,8 @@ PROPERTY_DISAMBIGUATION_RULES = """
 5. For conceptual queries (e.g., "good in dark environments"), identify ALL relevant
    technical properties from the table and query each one. Example:
    "dark environments" → lightfinder, IRLEDs, minimumIllumination, WideDynamicRange
+
+
 6. CRITICAL DISAMBIGUATION: Pay close attention to these commonly confused property pairs:
    - twoWayAudio vs fullDuplexAudio: Use twoWayAudio for "two-way audio". fullDuplexAudio is a SUBSET (simultaneous only).
    - IRLEDs vs IRWhiteLedRange: Use IRLEDs for "has IR?". IRWhiteLedRange is the DISTANCE value.
@@ -187,18 +217,11 @@ PROPERTY_DISAMBIGUATION_RULES = """
 """
 
 
-# ---------------------------------------------------------------------------
-# Level 3: Deterministic synonym → propertyKey lookup table
-# ---------------------------------------------------------------------------
-# Covers the 40+ most common filter queries.  Each key is a **lowercase**
-# user phrase; the value is a dict with:
-#   - "key"   : the exact API propertyKey
-#   - "value" : (optional) suggested filter value when the synonym implies one
-#
+
 # The resolve_property_key tool tries an exact hit first, then substring
 # matching, and finally falls back to "UNRESOLVED" so the LLM can reason
 # over the Property Reference Table as before.
-# ---------------------------------------------------------------------------
+
 SYNONYM_TO_PROPERTY_KEY: dict[str, dict] = {
     # ── Form Factor & Camera Type ──
     "ptz":                  {"key": "formFactor", "value": "PTZ"},
@@ -309,7 +332,7 @@ SYNONYM_TO_PROPERTY_KEY: dict[str, dict] = {
     "hdmi":                 {"key": "HDMIOutput"},
     "hdmi output":          {"key": "HDMIOutput"},
 
-    # ── Audio (易混淆 — 确定性映射至关重要) ──
+    # ── Audio  ──
     "audio":                {"key": "audioSupport"},
     "audio support":        {"key": "audioSupport"},
     "two-way audio":        {"key": "twoWayAudio"},
@@ -327,7 +350,7 @@ SYNONYM_TO_PROPERTY_KEY: dict[str, dict] = {
     "internal mic":         {"key": "builtInMicrophone"},
     "microphone":           {"key": "builtInMicrophone"},
 
-    # ── IR & Night Vision (易混淆 — 确定性映射至关重要) ──
+    # ── IR & Night Vision  ──
     "ir":                   {"key": "IRLEDs"},
     "built-in ir":          {"key": "IRLEDs"},
     "built in ir":          {"key": "IRLEDs"},
@@ -394,10 +417,13 @@ SYNONYM_TO_PROPERTY_KEY: dict[str, dict] = {
 }
 
 
+@lru_cache(maxsize=1)
 def build_property_reference_prompt_section() -> str:
     """
-    Returns the full prompt section (rules + table) ready to be appended
-    to an agent's system prompt.
+    Returns the full prompt section (rules + table with allowedValues) ready to be appended
+    to an agent's system prompt. Used by filtering_property_agent which needs allowedValues
+    to skip get_property_distinct_values calls for enumerated properties.
+    Cached so the string concatenation only runs once per process.
     """
     table = load_property_reference_table()
     return f"""
@@ -409,6 +435,30 @@ Below is the list of **249 Axis product-selector properties** (filtered to those
 The `allowedValues` column shows valid values where available — for these properties you can skip `get_property_distinct_values` in Step 3.
 When the user mentions a property, resolve it to the exact `propertyKey` from this table.
 Do NOT call `get_property_key` — resolve the key yourself using this table.
+
+{PROPERTY_DISAMBIGUATION_RULES}
+
+{table}
+"""
+
+
+@lru_cache(maxsize=1)
+def build_property_reference_prompt_section_slim() -> str:
+    """
+    Slim variant (no allowedValues column) for property_agent.
+    property_agent only needs to look up propertyKey values, not filter by enumerated values.
+    Saves ~2000-4000 tokens per property_agent call vs the full variant.
+    Cached so the string concatenation only runs once per process.
+    """
+    table = load_property_reference_table_slim()
+    return f"""
+---
+
+## Property Reference Table
+
+Below is the list of **249 Axis product-selector properties** (filtered to those relevant for product selection).
+When the user mentions a property, resolve it to the exact `propertyKey` from this table.
+Do NOT guess or invent property keys — only use keys present in this table.
 
 {PROPERTY_DISAMBIGUATION_RULES}
 

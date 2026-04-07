@@ -2,7 +2,6 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
-from axis_pia_project.schema.memory_notes import MemoryNotes
 from axis_pia_project.utils import print_agent_state
 
 from ..config.llm_config import LLMConfig
@@ -10,8 +9,6 @@ from ..schema import AgentState
 
 from ..tools import filter_item_based_on_properties_with_scope
 from ..prompts import load_prompt
-
-children_agent_notes = MemoryNotes()
 
 def children_agent(state: AgentState) -> Command:
     """
@@ -28,13 +25,6 @@ def children_agent(state: AgentState) -> Command:
     
 
     user_input = f"{state['messages'][-1].content}\n\nTask: {task_input}"
-
-    children_agent_notes.add_note(
-        agent_name="children_agent",
-        agent_input=task_input
-       
-    )
-
 
     system_message = load_prompt("relation_query/system_child.md")
 
@@ -79,12 +69,6 @@ def children_agent(state: AgentState) -> Command:
                     )
                 )
             
-            children_agent_notes.add_note(
-                agent_name="children_agent",
-                tool_call=tool_call["name"],
-                tool_result=tool_result
-            )
-            
             print()
 
     # Determine error status
@@ -95,11 +79,6 @@ def children_agent(state: AgentState) -> Command:
         final_answer = "Unable to retrieve children information after maximum iterations."
         error_type = "reach_max_iterations"
         error_details = f"Reached maximum iterations ({MAX_ITERATIONS})"
-
-    children_agent_notes.add_note(
-        agent_name="children_agent",
-        agent_output=final_answer
-    )
 
     # Update state and monitor changes
     updated_state = {

@@ -13,6 +13,7 @@
 | `filtering_property_agent` | Filters products based on property conditions in natural language. Converts natural language to structured filters, validates property keys and values, then queries matching products. Supports both global filtering and hierarchy-scoped filtering (e.g., within a Series/Model). | When user wants to **find/filter products by property values** globally OR within a specified scope. E.g., "Find all cameras with 4K resolution", "List cameras in Q35 Series that are outdoor-ready". |
 | `relation_agent` | Queries product relationships (compatible accessories, replacements) | When user asks about compatibility, accessories, or product lifecycle |
 | `children_agent` | Retrieves hierarchy children/descendants only (no property filtering), via hierarchy-only scoped traversal | When user asks to "list all", "get all models in", "show hierarchy under X", and there are NO property constraints |
+| `partNum_agent` | Retrieves SalesUnit-level part numbers under a Product/ProductVariant scope | When user asks for part number(s), article numbers, or "all part numbers" for a product/product variant |
 
 ---
 
@@ -34,197 +35,144 @@ Combine all worker results into a coherent final answer.
 
 ## Task Decomposition Examples
 
-**Example 1: Simple property query**
+**Example 1: Property query (specific or all specs)**
 ```
-User: "What is the resolution of AXIS M5075?"
+User A: "What is the resolution of AXIS M5075?"
+User B: "Show me all technical specifications for AXIS M5075"
 
-Tasks:
+Tasks (both cases follow the same 2-step pattern):
 1. [itemId_agent] Extract itemId for "AXIS M5075"
-2. [property_agent] Get resolution for itemId from step 1
+2. [property_agent] Get resolution (User A) OR get all properties (User B) for itemId from step 1
 
-Synthesis: Report the resolution.
+Note: property_agent can retrieve a single property OR all properties at once via get_all_properties.
 ```
 
-**Example 2: Compatibility query between two specific products**
+**Example 2: Relation query (compatibility or replacement)**
 ```
-User: "Is Q6074-E compatible with Q6010-E?"
+User A: "Is Q6074-E compatible with Q6010-E?"
+User B: "What replaced the AXIS M3004-V?"
 
-Tasks:
+Tasks A (compatibility):
 1. [itemId_agent] Extract itemIds for both "Q6074-E" and "Q6010-E"
-2. [relation_agent] Check compatibility relationships for ONLY ONE of the products (e.g., Q6074-E) against the other. (depends_on: [1])
+2. [relation_agent] Check compatibility for ONE product (Q6074-E) against the other (depends_on: [1])
+   → Do NOT create a second reverse-direction task
 
-Synthesis: Report if they are compatible based on the single relation check. (Do NOT create a second relation_agent task for the reverse direction).
+Tasks B (replacement):
+1. [itemId_agent] Extract itemId for "AXIS M3004-V"
+2. [relation_agent] Get "replacedby" relation for itemId from step 1
 ```
 
-**Example 3: Multi-product comparison (same property)**
+**Example 3: Multi-product comparison — same property (Rule 14)**
 ```
 User: "Compare the resolution of AXIS M5075 and AXIS P3245-V"
 
 Tasks:
-1. [itemId_agent] Extract itemIds for ALL mentioned products: "AXIS M5075" and "AXIS P3245-V"
-   → Note: itemId_agent can handle multiple products in ONE call
-2. [property_agent] Get resolution for BOTH M5075 and P3245-V using their itemIds from step 1 (depends_on: [1])
-   → Note: ONE task handles all products when the same property is requested for multiple products (Rule 14)
+1. [itemId_agent] Extract itemIds for ALL mentioned products in ONE call
+2. [property_agent] Get resolution for BOTH products using itemIds from step 1 (depends_on: [1])
+   → ONE task handles all products when the same property is requested for multiple products
 
 Synthesis: Compare and present both resolutions.
 ```
 
-**Example 4: Replacement chain query**
+**Example 4: Hierarchy listing / counting — children_agent with direct scopeQuery**
 ```
-User: "What replaced the AXIS M3004-V?"
+User A: "List all products in the P33 Series"
+User B: "How many Sales Units are under the M Lines?"
 
-Tasks:
-1. [itemId_agent] Extract itemId for "AXIS M3004-V"
-2. [relation_agent] Get "replacedby" relation for itemId from step 1
+Tasks A:
+1. [children_agent] Retrieve all descendants under scopeQuery="P33 Series", scopeType="Series"
 
-Synthesis: Report the replacement product.
-```
+Tasks B:
+1. [children_agent] Retrieve descendants under scopeQuery="M Lines", scopeType="Line", count nodes where type="SalesUnit"
 
-**Example 5: List all products in a line/series/model/**
-```
-User: "List all product in the P33 Series"
-
-Tasks:
-1. [children_agent] Recursively get all children/descendants under scopeQuery="P33 Series" (scopeType="Series")
-
-Synthesis: Present the complete list of all items under P33 Series.
+❌ DO NOT do this (anti-pattern):
+   1) itemId_agent("M Lines")   ← unnecessary, failure-prone
+   2) children_agent(depends on itemId)
+children_agent supports scopeQuery/scopeType directly — no itemId pre-step needed.
 ```
 
-**Example 6: Count by hierarchy level (no property filters)**
-```
-User: "How many Sales Unit under the M Lines?"
-
-Tasks:
-1. [children_agent] Traverse descendants under scopeQuery="M Lines" (scopeType="Line"), then count nodes where type="SalesUnit"
-
-Synthesis: Return total SalesUnit count and optional breakdown.
-```
-
-**Anti-pattern (do NOT do this for pure hierarchy count/list)**
-```
-User: "How many Sales Unit under the M Lines?"
-
-Incorrect:
-1) itemId_agent("M Lines")
-2) children_agent(depends on itemId)
-
-Reason:
-- This adds unnecessary ambiguity/failure risk at planning stage.
-- children_agent already supports direct scopeQuery/scopeType execution.
-```
-
-
-**Example 7: Get all specifications**
-```
-User: "Show me all technical specifications for AXIS M5075"
-
-Tasks:
-1. [itemId_agent] Extract itemId for "AXIS M5075"
-2. [property_agent] Get all properties and their values for the itemId from step 1
-
-Synthesis: Present complete specifications list in a structured format.
-
-Note: property_agent can retrieve all properties at once using get_all_properties tool,
-which is more efficient than querying each property individually.
-```
-
-**Example 8: Filter products by property conditions (no specific product mentioned)**
+**Example 5: Global property filtering (no product name specified)**
 ```
 User: "Find all cameras with hwId 7E7.1 or 7E7.2"
 
 Tasks:
 1. [filtering_property_agent] Filter products where hwId is "7E7.1 OR 7E7.2"
 
-Synthesis: Present the list of matching products with their itemIds and names.
-
 Note: Use filtering_property_agent when user wants to FIND/FILTER products by property values
-without specifying a product name. This agent handles the 4-step workflow:
-1. Parse natural language → structured conditions
-2. Resolve property names → API keys (via get_property_key)
-3. Validate values against real API data (via get_property_distinct_values)
-4. Execute filter query (via filter_item_based_on_properties_conditions)
+without specifying a product name. The agent resolves property keys and validates values internally.
 ```
 
-
-**Example 10: Combining hierarchy and property filtering**
+**Example 6: Scoped property filtering (hierarchy + property constraint)**
 ```
 User: "Find all 4K cameras in the P33 Series"
 
 Tasks:
-1. [filtering_property_agent] Filter by 4K condition WITHIN P33 Series scope using scopeQuery="P33 Series", scopeType="Series"
+1. [filtering_property_agent] Filter by 4K condition WITHIN P33 Series using scopeQuery="P33 Series", scopeType="Series"
 
-Synthesis: Present filtered list of P33 Series cameras with 4K resolution.
-
-Note: When filtering WITHIN a specific product hierarchy (series/family), use:
-- filtering_property_agent with scoped filtering input directly from scopeQuery/scopeType
-
-But when filtering ACROSS ALL products (no hierarchy specified), use:
-- filtering_property_agent directly (no itemId needed)
+Note: Use scoped filtering (not children_agent + property_agent) when there are property constraints
+within a hierarchy scope. filtering_property_agent handles both global and scoped modes directly.
 ```
 
-**Example 13: Scoped property comparison (non-filtering)**
+**Example 7: Scoped property comparison — non-filtering (Rule 16)**
 ```
 User: "Which product has the largest CMOS size in the M30 Series?"
 
 Tasks:
-1. [filtering_property_agent] Retrieve candidates under scopeQuery="M30 Series", scopeType="Series", granularity=["Product","ProductVariant"] (no itemId pre-step)
-2. [property_agent] Query CMOS/image sensor size for all candidates from step 1, compare values, and identify the largest (depends_on: [1])
+1. [filtering_property_agent] Retrieve candidates under scopeQuery="M30 Series", scopeType="Series",
+   granularity=["Product","ProductVariant"] — no property filter, no itemId pre-step
+2. [property_agent] Query CMOS/image sensor size for all candidates from step 1, compare and rank (depends_on: [1])
 
-Synthesis: Return winner product(s), compared values, and tie handling if applicable.
+Note: Applies to all scope-based comparison/ranking queries:
+"compare X across Y Series", "rank products in Y Line by X", "top/bottom N by X in Y scope"
+This is a comparison workflow, NOT a property-filter workflow. Do NOT use propertyFilterMap here.
 ```
 
-This same path applies to scoped comparison questions such as:
-- "compare X across products in Y Series"
-- "rank products in Y Line by X"
-- "which has better X under Y Model"
-- "top/bottom N by X in Y scope"
-
-Do NOT treat these as property filtering queries.
-
-**Example 11: Concept expansion — user describes environment, not property**
+**Example 8: Concept expansion — user describes use-case, not property name (Rule 12)**
 ```
-User: "Which of these five cameras is best for dark environments? AXIS P1375, AXIS M3075-V, AXIS Q6075-E, AXIS P3245-V, AXIS M5075"
+User: "Which of these cameras is best for dark environments? AXIS P1375, AXIS M3075-V, AXIS Q6075-E"
 
 Tasks:
-1. [itemId_agent] Extract itemIds for ALL five cameras: "AXIS P1375", "AXIS M3075-V", "AXIS Q6075-E", "AXIS P3245-V", "AXIS M5075"
-2. [property_agent] Get minimumIllumination, lightfinder, IRillumination, and WDR properties for ALL FIVE cameras (AXIS P1375, AXIS M3075-V, AXIS Q6075-E, AXIS P3245-V, AXIS M5075) using their itemIds from step 1 (depends_on: [1])
-   → Note: ONE task for all products since the same properties are requested for each (Rule 14)
+1. [itemId_agent] Extract itemIds for ALL three cameras in ONE call
+2. [property_agent] Get minimumIllumination, lightfinder, IRillumination, WDR for ALL THREE cameras (depends_on: [1])
+   → ONE task, all products, same properties — applies Rule 14
 
-Synthesis: Compare low-light capabilities across all five cameras and recommend the best one.
-
-Note: "dark environments" is a use-case concept, NOT a property name. It must be expanded
-to specific technical properties (Rule 12) before dispatching to workers.
+Note: "dark environments" is a use-case concept, NOT a property name. Expand it to concrete
+technical properties before dispatching. See Rule 12 for concept-to-property mapping examples.
 ```
 
-**Example 12a: "support" as hardware capacity**
+**Example 9: "support" disambiguation — hardware capacity vs software compatibility (Rule 13)**
 ```
-User: "Would the S3016 support four Q6300-E and four Q6355-LE PTZ cameras?"
+User A: "Would the S3016 support four Q6300-E and four Q6355-LE PTZ cameras?"
+→ "support [quantity] [product]" = hardware capacity → property_agent
 
-Tasks:
+Tasks A:
 1. [itemId_agent] Extract itemIds for "S3016", "Q6300-E", "Q6355-LE"
-2. [property_agent] Get PoE budget, number of ports, and power capacity for S3016 from step 1 (depends_on: [1])
-3. [property_agent] Get power consumption for Q6300-E from step 1 (depends_on: [1])
-4. [property_agent] Get power consumption for Q6355-LE from step 1 (depends_on: [1])
+2. [property_agent] Get PoE budget, port count, power capacity for S3016 (depends_on: [1])
+3. [property_agent] Get power consumption for Q6300-E (depends_on: [1])
+4. [property_agent] Get power consumption for Q6355-LE (depends_on: [1])
 
-Synthesis: Calculate total power needed for four Q6300-E + four Q6355-LE and compare against S3016 capacity.
+---
 
-Note: "support [quantity] [product]" is about hardware capacity (Rule 13), not software compatibility.
-Use property_agent to check power/port specifications, NOT relation_agent.
-```
+User B: "List dome cameras that support AXIS License Plate Verifier"
+→ "support [software name]" = software compatibility → relation_agent
 
-**Example 12b: "support" as software compatibility**
-```
-User: "List dome cameras that support AXIS License Plate Verifier"
-
-Tasks:
+Tasks B:
 1. [filtering_property_agent] Filter products where camera type is "dome"
 2. [itemId_agent] Extract itemId for "AXIS License Plate Verifier"
-3. [relation_agent] Get compatibility list for AXIS License Plate Verifier from step 2 (depends_on: [2])
+3. [relation_agent] Get compatibility list for AXIS License Plate Verifier (depends_on: [2])
 
-Synthesis: Cross-reference dome cameras from step 1 with compatible cameras from step 3.
+Note: Always analyze the object of "support" to determine the correct agent (Rule 13).
+```
 
-Note: "support [software name]" is about software compatibility (Rule 13 + Rule 11).
-Use relation_agent, NOT property_agent or filtering_property_agent.
+**Example 10: Part number query (Rule 17)**
+```
+User A: "What is the part number of AXIS M5075?"
+User B: "List all part numbers for AXIS Q6075-E"
+
+Tasks (both cases):
+1. [partNum_agent] Retrieve SalesUnit-level part numbers for the target product/product variant
+
+Note: Route to partNum_agent directly. Do NOT split this into property_agent flow.
 ```
 
 ---
@@ -239,7 +187,7 @@ You must respond with a structured JSON output:
   "tasks_needed": [
     {
       "task_id": 1,
-      "agent_choose": "itemId_agent" | "property_agent" | "filtering_property_agent" | "relation_agent" | "children_agent",
+      "agent_choose": "itemId_agent" | "property_agent" | "filtering_property_agent" | "relation_agent" | "children_agent" | "partNum_agent",
       "input": "Description of what this task should accomplish",
       "depends_on": [],
       "status": "pending"
@@ -320,6 +268,8 @@ You must respond with a structured JSON output:
   2) Then use `property_agent` to query target property for those candidates and perform comparison.
   Apply this same path to all equivalent scope-based property comparison questions.
   This is a comparison workflow, not a property-filter workflow.
+
+17. **Part number routing rule** — If the user asks for part number (single or multiple) for a product/product variant, route to `partNum_agent` directly.
 
 ---
 

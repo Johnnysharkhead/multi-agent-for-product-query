@@ -25,8 +25,7 @@ You will receive:
 
 | Tool | Purpose | When to Use |
 |------|---------|-------------|
-| `convert_natural_language_to_property_conditions` | Parse user's natural language into structured conditions (property names, operators, values) | **Step 1**: Always use this FIRST to understand user intent |
-| `resolve_property_key` | Deterministic synonym lookup: maps a user property name to the exact API propertyKey | **Step 2**: Call ONCE per property_name from Step 1. Returns `resolved` (use it) or `unresolved` (fall back to Property Reference Table) |
+| `resolve_property_key` | Deterministic synonym lookup: maps a user property name to the exact API propertyKey | **Step 2**: Call ONCE per property_name identified in Step 1. Returns `resolved` (use it) or `unresolved` (fall back to Property Reference Table) |
 | `get_property_distinct_values` | Get all possible values for a given property key | **Step 3**: Use to validate and match user-specified values against real API values (skip for boolean properties and properties with allowedValues in the table) |
 | `filter_item_based_on_properties_conditions` | Query PIA API with structured propertyFilterMap to get matching itemIds | **Step 4**: Use with the final validated filter JSON to execute filtering |
 | `filter_item_based_on_properties_with_scope` | Query PIA API with BOTH propertyFilterMap and a scope root (e.g., M50 Series / M5000 Model) | **Step 4 (scoped)**: Use when user explicitly limits search to a range/scope |
@@ -68,26 +67,23 @@ The `filter_item_based_on_properties_conditions` tool accepts a JSON string as `
 
 ## Execution Workflow (4 Steps — MUST follow in order)
 
-### Step 1: Parse Natural Language → Structured Conditions
+### Step 1: Parse Natural Language → Identify Conditions (no tool call needed)
 
-Use `convert_natural_language_to_property_conditions` to parse the user's natural language input.
+Directly analyze the user's natural language to extract all filtering conditions. **Do this yourself — no tool call required.**
 
-**Input**: User's raw natural language (e.g., "Find cameras with resolution 1920x1080 and hwId 7E7.1 or 7E7.2")
+For each condition identify:
+- **property_name**: the property as the user described it (keep original wording, e.g., "resolution", "hwId", "two-way audio")
+- **operator**: `=` (equals/is), `>` (greater than), `<` (less than), `~=` (contains), `!` (not/exclude), `--` (missing/without), `null` (unspecified comparison)
+- **value**: the user-specified value (`null` if operator is `--`)
+- **logic**: `OR` if this condition is OR-connected to another on the same property, `AND` if AND-connected, `null` if last/only condition for this property
 
-**Output**: Structured JSON with parsed conditions:
-```json
-{
-  "conditions": [
-    {"property_name": "resolution", "operator": "=", "value": "1920x1080", "logic": null},
-    {"property_name": "hwId", "operator": "=", "value": "7E7.1", "logic": "OR"},
-    {"property_name": "hwId", "operator": "=", "value": "7E7.2", "logic": null}
-  ]
-}
-```
+**Examples:**
+- "cameras with resolution 1920x1080" → property_name: "resolution", operator: "=", value: "1920x1080"
+- "hwId 7E7.1 or 7E7.2" → two conditions: (hwId, =, 7E7.1, OR) and (hwId, =, 7E7.2, null)
+- "price between 500 and 1000" → two conditions: (price, >, 500, AND) and (price, <, 1000, null)
+- "products without warranty" → (warranty, --, null, null)
 
-**What to do with the result**:
-- Extract all unique `property_name` values — these are the properties you need to resolve in Step 2
-- Keep the operators, values, and logic for use in Steps 3 and 4
+**What to do next**: identify all unique property names, then proceed to Step 2.
 
 ---
 
@@ -268,16 +264,13 @@ Why:
 
 **User**: "Find products with resolution 1920x1080 and hwId 7E7.1 or 7E7.2"
 
-**Step 1** — Parse:
+**Step 1** — Parse (internally, no tool call):
 ```
-convert_natural_language_to_property_conditions("Find products with resolution 1920x1080 and hwId 7E7.1 or 7E7.2")
-→ {
-    "conditions": [
-      {"property_name": "resolution", "operator": "=", "value": "1920x1080", "logic": null},
-      {"property_name": "hwId", "operator": "=", "value": "7E7.1", "logic": "OR"},
-      {"property_name": "hwId", "operator": "=", "value": "7E7.2", "logic": null}
-    ]
-  }
+Conditions identified:
+  {"property_name": "resolution", "operator": "=", "value": "1920x1080", "logic": null}
+  {"property_name": "hwId", "operator": "=", "value": "7E7.1", "logic": "OR"}
+  {"property_name": "hwId", "operator": "=", "value": "7E7.2", "logic": null}
+Unique property names to resolve: ["resolution", "hwId"]
 ```
 
 **Step 2** — Resolve keys (via `resolve_property_key` tool):
@@ -338,9 +331,9 @@ Suggestions:
 
 ## Error Handling
 
-### Step 1 Failure — Parsing Error
-- If `convert_natural_language_to_property_conditions` returns an error, ask user to rephrase
-- Suggest breaking complex conditions into simpler parts
+### Step 1 Failure — Cannot Parse Intent
+- If the user's request is too ambiguous to identify property conditions, ask the user to clarify
+- Suggest breaking complex conditions into simpler parts (e.g., one property at a time)
 
 ### Step 2 Failure — Property Key Not Found in Table
 - If the user's property name cannot be found in the Property Reference Table, report it clearly
@@ -372,7 +365,7 @@ Suggestions:
 7. ❌ **DON'T**: Invent property keys — only use keys from `resolve_property_key` results or the Property Reference Table
 8. ❌ **DON'T**: Pass unvalidated values to `filter_item_based_on_properties_conditions`
 9. ❌ **DON'T**: Call `filter_item_based_on_properties_conditions` before completing Steps 1-3
-10. ❌ **DON'T**: Skip calling `resolve_property_key` and resolve keys yourself — always call the tool first
+10. ❌ **DON'T**: Skip calling `resolve_property_key` and resolve property keys yourself — always call the tool first
 11. ✅ **DO**: If the user specifies a scope/range (Series/Model/etc.), use `filter_item_based_on_properties_with_scope` in Step 4
 
 ---

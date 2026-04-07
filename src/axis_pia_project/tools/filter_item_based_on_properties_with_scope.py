@@ -9,6 +9,8 @@ import requests
 from dotenv import load_dotenv
 from langchain_community.tools import tool
 
+from ._api_session import get_pia_session
+
 load_dotenv()
 
 
@@ -97,10 +99,7 @@ class ScopedPropertyFetcher:
 
     def __init__(self, config: Optional[APIConfig] = None):
         self.config = config or APIConfig()
-        self.session = requests.Session()
-        self.session.headers["accept"] = "application/json"
-        auth_value = f"{self.config.auth_prefix} {self.config.api_key}".strip()
-        self.session.headers[self.config.auth_header] = auth_value
+        self.session = get_pia_session()
 
 
     def fetch_item(self, scoped_property_conditions: Any) -> list[Dict[str, Any]]:
@@ -481,4 +480,4 @@ class ScopedPropertyFetcher:
         raise RuntimeError("Unexpected retry loop exit")
 
     def close(self):
-        self.session.close()
+        pass  # shared session — do not close

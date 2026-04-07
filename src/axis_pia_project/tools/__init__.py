@@ -16,6 +16,8 @@ from .get_property_distinct_value import get_property_distinct_values
 from .filter_item_based_on_properties_conditions import filter_item_based_on_properties_conditions
 from .filter_item_based_on_properties_with_scope import filter_item_based_on_properties_with_scope
 
+from .filter_SalesUnit_based_on_parent import filter_salesunit_based_on_parent
+
 from .convert_natural_language_to_property_conditions import convert_natural_language_to_property_conditions
 
 from .resolve_property_key import resolve_property_key
@@ -33,5 +35,6 @@ __all__ = [
     "filter_item_based_on_properties_conditions",
     "filter_item_based_on_properties_with_scope",
     "convert_natural_language_to_property_conditions",
-    "resolve_property_key"
+    "resolve_property_key",
+    "filter_salesunit_based_on_parent"
 ]

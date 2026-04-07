@@ -2,8 +2,8 @@
 Level 3 deterministic property-key resolver.
 
 Looks up user's natural-language property name against a curated synonym
-dictionary.  Hits are returned instantly (no LLM, no API call).  Misses
-fall back to a lightweight substring search across all prodsel property
+dictionary.
+Misses fall back to a lightweight substring search across all prodsel property
 names so the LLM receives a short candidate list instead of the full
 249-row table.
 """

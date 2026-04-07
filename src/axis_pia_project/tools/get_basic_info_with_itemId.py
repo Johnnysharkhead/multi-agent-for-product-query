@@ -10,6 +10,8 @@ from dotenv import load_dotenv
 from langchain_community.tools import tool
 import requests
 
+from ._api_session import get_pia_session
+
 load_dotenv()
 
 @tool
@@ -76,16 +78,8 @@ class APIConfig:
 class APIFetcher:
     
     def __init__(self, config: Optional[APIConfig] = None):
-
-        self.config = config or APIConfig() # initialize with default config if not provided
-        self.session = requests.Session() # init session for connection pooling
-        
-        # set default headers
-        self.session.headers["accept"] = "application/json" # tell the server we want JSON response
-
-        # set authentication settings in header
-        auth_value = f"{self.config.auth_prefix} {self.config.api_key}".strip() # Bearer <token>
-        self.session.headers[self.config.auth_header] = auth_value # Authorization : Bearer <token>
+        self.config = config or APIConfig()
+        self.session = get_pia_session()
     
     
     
@@ -115,6 +109,6 @@ class APIFetcher:
         raise RuntimeError("Unexpected retry loop exit")
     
     def close(self):
-        self.session.close()
+        pass  # shared session — do not close
 
 

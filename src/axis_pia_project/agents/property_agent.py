@@ -2,8 +2,6 @@ from langchain_core.messages import AIMessage, SystemMessage, HumanMessage
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
-from axis_pia_project.schema.memory_notes import MemoryNotes
-
 from ..config.llm_config import LLMConfig
 from ..schema import AgentState
 
@@ -13,10 +11,7 @@ from ..tools import get_property_distinct_values
 from ..tools import get_all_properties
 
 from ..prompts import load_prompt
-from ..prompts.property_reference import build_property_reference_prompt_section
-
-property_agent_notes = MemoryNotes()
-
+from ..prompts.property_reference import build_property_reference_prompt_section_slim
 
 def property_agent(state: AgentState) -> Command:
     """
@@ -41,12 +36,7 @@ def property_agent(state: AgentState) -> Command:
     # enriched_input = build_enriched_task_input(next_task, state["completed_tasks_id_and_results"])
     user_input = f"{state['messages'][-1].content} \n\n Task: {task_input}"  
 
-    property_agent_notes.add_note(
-        agent_name="property_agent",
-        agent_input=task_input
-    )
-
-    system_message = load_prompt("property_query/system.md") + build_property_reference_prompt_section()
+    system_message = load_prompt("property_query/system.md") + build_property_reference_prompt_section_slim()
 
     # a tiny memory to store the conversation history within this agent only (Not AgentState for passing info amoing nodes.
     internal_messages = [
@@ -118,13 +108,6 @@ def property_agent(state: AgentState) -> Command:
                         tool_call_id = tool_call["id"])
                 )
             
-                # for monitoring and debugging
-                property_agent_notes.add_note(
-                    agent_name="property_agent",
-                    tool_call=tool_call["name"],
-                    tool_results=str(tool_result)
-                )
-
             print(f"\n")
 
 
@@ -136,12 +119,6 @@ def property_agent(state: AgentState) -> Command:
         final_answer = "Sorry, I am not able to retrieve property information after maximum iterations."
         error_type = "reach_max_iterations"
         error_details = f"Reached maximum iterations ({MAX_ITERATIONS})"
-
-    # for monitoring and debugging
-    property_agent_notes.add_note(
-        agent_name="property_agent",
-        agent_output=final_answer
-    )
 
     # Update state and monitor changes
     updated_state = {
