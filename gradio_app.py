@@ -617,13 +617,20 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     # Header
     gr.Markdown("""
     <div style="text-align: center; margin-bottom: 20px;">
-        <h1 style="color: #2d3748; margin-bottom: 8px;">Axis PIA Assistant v1.2</h1>
+        <h1 style="color: #2d3748; margin-bottom: 8px;">Axis PIA Assistant v1.3</h1>
         <p style="font-size: 16px; color: #4a5568;">Get instant answers about Axis products powered by multi-agent AI</p>
     </div>
     """)
 
     with gr.Accordion("🆕 Release Notes", open=True):
         gr.Markdown("""
+        ### 04/13 Updates
+        * **Support for part number queries** 
+   
+        * **Evaluation dashboard export:** Provide visualization of latency, token cost, completeness, task decomposition and dependencies, and the impact of reflection/HITL.
+
+        * **Strengthened reflection logic:** improved Tier-1 error inference, refined Tier-2 trigger behavior.
+
         ### 03/25 Updates
         * **Featured self-check on every task:** The system automatically reviews each step's result. If a product isn't found or a property isn't recognized, it catches the issue early instead of silently passing bad data.<br>
         <span style="color:#666;">💡 *Example: when comparing Q1805-LE, Q1800-LE, and a misspelled model, the system won't skip the missing one.*</span>
@@ -632,12 +639,9 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         <span style="color:#666;">💡 *Example: asking "Would the S3016 support 4 Q6300-E cameras?" — **if Q6300-E isn't found, you can clarify "I mean P1445-LE instead"** and the workflow resumes automatically.*</span>
 
         * **Smarter property matching:** Property lookups now use semantic matching, so terms like "IR" or "resolution" reliably map to the correct technical property on the first try.<br>
-        <span style="color:#666;">💡 *Example: Queries like "IR", "WDR", or "resolution" will resolve to the correct technical property without false matches or missed results.*</span>
-
+        
         ### 03/14 Updates
         * **Multi-condition product filtering:** Support for complex queries like "List cameras that are outdoor ready, can do 4K video, have built-in IR and an IK10 rating".
-
-        **Limitations:** Some products searchable on the PIA web are not yet retrievable via this agent. The PIA engineering team is actively working on this. 
         """)
     
     # Model Configuration Section
@@ -685,7 +689,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         filtering_item_model_dropdown = gr.Dropdown(
             label="🔍 Filtering Item Model (for multi-condition filtering agent)",
             choices=[
-                "prisma_qwen_3.5",
+                #"prisma_qwen_3.5",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
                 "prisma_g_claude_sonnet_4_5",
