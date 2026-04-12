@@ -216,10 +216,18 @@ def process_query_stream(message):
         end_time = time.time()
         total_elapsed = end_time - start_time
         metadata["elapsed_time"] = total_elapsed
-        
+
+        # Capture Langfuse trace ID for post-query evaluation
+        if hasattr(app, '_langfuse_handler') and app._langfuse_handler:
+            trace_id = getattr(app._langfuse_handler, 'last_trace_id', None)
+            if trace_id:
+                metadata["last_trace_id"] = trace_id
+
         print("\n" + "="*60)
         print(f"✅ Workflow Complete!")
         print(f"⏱️ Total Time: {total_elapsed:.2f}s")
+        if metadata.get("last_trace_id"):
+            print(f"📊 Trace ID: {metadata['last_trace_id']}")
         print("="*60 + "\n")
         
     except Exception as e:
@@ -398,6 +406,17 @@ def handle_hitl_resume(action, clarification, metadata):
         sys.stdout, sys.stderr = old_stdout, old_stderr
 
     complete_logs = tee_stdout.getvalue() + tee_stderr.getvalue()
+
+    # Update trace_id — HITL resume creates a new Langfuse trace
+    if hasattr(app, '_langfuse_handler') and app._langfuse_handler:
+        try:
+            app._langfuse_handler.flush()
+            new_trace_id = getattr(app._langfuse_handler, 'last_trace_id', None)
+            if new_trace_id:
+                metadata = dict(metadata or {})
+                metadata["last_trace_id"] = new_trace_id
+        except Exception:
+            pass
 
     # After resume, check if there's yet another interrupt
     hitl_visible = False
@@ -628,7 +647,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         reasoning_model_dropdown = gr.Dropdown(
             label="🤖 Reasoning Model (for planning and executing agents)",
             choices=[
-                "prisma_qwen_3.5",
+                #"prisma_qwen_3.5",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
                 "prisma_g_claude_sonnet_4_5",
@@ -639,7 +658,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 "prisma_gpt",
                 "prisma_gpt_5_mini"
             ],
-            value="prisma_qwen_3.5",
+            value="prisma_g_claude_haiku_4_5",
             interactive=True,
             scale=1
         )
@@ -647,7 +666,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         synthesis_model_dropdown = gr.Dropdown(
             label="✨ Synthesis Model (for generating final answer)",
             choices=[
-                "prisma_qwen_3.5",
+                #"prisma_qwen_3.5",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
                 "prisma_g_claude_sonnet_4_5",
@@ -658,7 +677,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 "prisma_gpt",
                 "prisma_gpt_5_mini"
             ],
-            value="prisma_qwen_3.5",
+            value="prisma_g_claude_haiku_4_5",
             interactive=True,
             scale=1
         )
@@ -677,7 +696,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 "prisma_gpt",
                 "prisma_gpt_5_mini"
             ],
-            value="prisma_qwen_3.5",
+            value="prisma_g_claude_sonnet_4_5",
             interactive=True,
             scale=1
         )
@@ -763,6 +782,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 )
             with gr.Row():
                 export_btn = gr.Button("📥 Export Logs", size="sm")
+                eval_btn = gr.Button("📊 Evaluate", size="sm", variant="secondary")
                 export_status = gr.Markdown("")
     
     # Hidden state to track current Q&A, rating, logs, and metadata
@@ -885,7 +905,36 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         inputs=[current_logs, current_question, current_metadata],
         outputs=[export_status]
     )
-    
+
+    # Evaluation handler — launches web dashboard in browser
+    _dashboard_proc = [None]  # mutable container to track the subprocess across calls
+
+    def handle_evaluate(metadata):
+        import subprocess, sys, os
+        trace_id = (metadata or {}).get("last_trace_id")
+        dashboard_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eval_dashboard_web.py")
+        cmd = [sys.executable, dashboard_script]
+        if trace_id:
+            cmd += ["--trace-id", trace_id]
+        # Kill previous dashboard process if still running (frees port 8501)
+        prev = _dashboard_proc[0]
+        if prev is not None and prev.poll() is None:
+            prev.terminate()
+            try:
+                prev.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                prev.kill()
+        _dashboard_proc[0] = subprocess.Popen(cmd)
+        if trace_id:
+            return f"📊 Dashboard opening in browser (trace: `{trace_id}`)"
+        return "📊 Dashboard opening in browser (latest trace)"
+
+    eval_btn.click(
+        fn=handle_evaluate,
+        inputs=[current_metadata],
+        outputs=[export_status]
+    )
+
     # Rating buttons
     thumbs_up.click(
         lambda: "positive",

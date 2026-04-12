@@ -14,14 +14,14 @@ class LLMConfig:
         "prisma_qwen_3.5": "prisma_coder",
     }
 
-    reasoning_model = "prisma_coder"
-    synthesis_model = "prisma_coder"
+    reasoning_model = "prisma_g_claude_haiku_4_5"
+    synthesis_model = "prisma_g_claude_haiku_4_5"
     filtering_item_model = "prisma_coder"  # can be the same as reasoning_model or a different one optimized for structured output
 
     base_config = {
         "base_url": "https://api-dev.ai.auth.axis.cloud/v1",
         "api_key": os.getenv("AXIS_DEV_API_KEY"),
-        "max_completion_tokens": 4096
+        #"max_completion_tokens": 4096
         # Note: seed parameter removed - not supported by Vertex AI models
     }
 

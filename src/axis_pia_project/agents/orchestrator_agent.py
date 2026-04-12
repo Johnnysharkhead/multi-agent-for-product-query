@@ -52,6 +52,11 @@ def handle_planning(state: AgentState, config: RunnableConfig) -> Command:
             for r in replan_context.get("completed_results", [])
         )
 
+        # P1-B: include suggested_expansions when diagnosis was underspecified_concept
+        expansions_hint = ""
+        if replan_context.get("suggested_expansions"):
+            expansions_hint = f"\n        6. **Suggested property expansions**: {', '.join(replan_context['suggested_expansions'])}"
+
         replan_supplement = f"""
 
         ## REPLAN — Attempt {replan_context.get('attempt', 1)}
@@ -70,7 +75,7 @@ def handle_planning(state: AgentState, config: RunnableConfig) -> Command:
         2. You may reference already-completed task results via depends_on
         3. Choose the CORRECT agent type based on the diagnosis above
         4. Write task inputs as clean, focused commands — use only the new product/property names (e.g., "Q6074"), NOT raw user feedback text like "delete P3275-LV and add Q6074".
-        5. **New task IDs must start from {max_existing_id + 1}** (IDs 1–{max_existing_id} are already completed; do not reuse them)
+        5. **New task IDs must start from {max_existing_id + 1}** (IDs 1–{max_existing_id} are already completed; do not reuse them){expansions_hint}
         """
 
         user_query = f"The original query was: {user_query}\n and the user added the following context:\n{replan_supplement}" # update user query with replan context for the LLM to generate
@@ -126,98 +131,133 @@ def handle_executing(state: AgentState, config: RunnableConfig) -> Command:
     completed_results = state.get("completed_tasks_id_and_results", [])
     reflection_log = state.get("reflection_log", [])
     skipped_tasks = state.get("skipped_tasks", [])
+    # Carry forward any existing hitl_clarification; supplement may overwrite it below
+    hitl_clarification = state.get("hitl_clarification")
 
     current_task_id = state.get("current_task_id")
 
-    # Reflection: evaluate the just-completed task 
+    # Reflection: evaluate the just-completed task
+    # P2-C: skip entire reflection block when enable_reflection=False (baseline mode)
     if current_task_id is not None:
 
         latest_result = completed_results[-1] if completed_results else None
         error_type = latest_result.get("error_type", "none") if latest_result else "none"
         error_detail = latest_result.get("error_details", "") if latest_result else ""
-
-        # ----- Tier 1: Heuristic Check -----
-        # Route 1: No error → accept (may still go to Tier 2 for critical tasks)
-        # Route 2: not_found / reach_max_iterations → force Tier 2 diagnosis (user input issue or planning error?)
-        # Route 3: Other errors + has downstream dependents → escalate (force synthesis)
-        # Route 4: Other errors + no downstream dependents → skip
         tier2_result = None
 
-        if error_type == "none":
+        if not state.get("enable_reflection", True):
+            # Baseline mode: accept all results without reflection
             verdict = "accept"
-        elif error_type in ("not_found", "reach_max_iterations", "partial_found"):
-            verdict = "needs_diagnosis"
-        elif has_downstream_dependents(current_task_id, pending_tasks):
-            verdict = "escalate"
+            print(f"\n⏭️  Reflection disabled for Task {current_task_id} (baseline mode)")
+
         else:
-            verdict = "skip"
+            # ----- P0-A: Infer error_type for agents that don't report it -----
+            # property_agent, relation_agent, children_agent, partNum_agent default to "none"
+            # even when their output is empty or contains error text.
+            if error_type == "none" and latest_result:
+                _agent = latest_result.get("agent", "")
+                _result_text = str(latest_result.get("result", "") or "")
+                if _agent in ("property_agent", "relation_agent", "children_agent", "partNum_agent"):
+                    _lower = _result_text.lower()[:300]
+                    if (not _result_text.strip()
+                            or _result_text.lower().startswith("error")
+                            or "not found" in _lower
+                            or "no result" in _lower
+                            or "no data" in _lower
+                            or "unable to" in _lower):
+                        error_type = "not_found"
+                        print(f"   [P0-A] Inferred error_type=not_found for {_agent}")
 
-        print(f"\n🔍 Tier 1 Reflection for Task {current_task_id}: error_type={error_type}, verdict={verdict}")
+            # ----- Tier 1: Heuristic Check -----
+            # Route 1: No error → accept (may still go to Tier 2 for critical tasks)
+            # Route 2: not_found / reach_max_iterations / partial_found → force Tier 2 diagnosis
+            # Route 3: Other errors + has downstream dependents → escalate (force synthesis)
+            # Route 4: Other errors + no downstream dependents → skip
 
-        # ----- Tier 2: LLM Semantic Evaluation -----
-        # Triggered in two scenarios:
-        #   1. "needs_diagnosis" — worker reported not_found/max_iterations, need LLM to determine root cause
-        #   2. "accept" on critical path — worker succeeded but result may be semantically incomplete
-        run_tier2 = False
-
-        if verdict == "needs_diagnosis":
-            # Always run Tier 2: the worker explicitly reported an error that needs diagnosis
-            run_tier2 = True
-
-        elif verdict == "accept":
-            remaining_pending = [t for t in pending_tasks if t.task_id != current_task_id]
-            is_critical = (
-                has_downstream_dependents(current_task_id, pending_tasks)
-                or len(remaining_pending) == 0  # last task before synthesis
-            )
-            if is_critical:
-                # Skip Tier 2 for obviously complete results to save one LLM round-trip.
-                # Only run Tier 2 when result quality is uncertain (e.g., filtering_property_agent
-                # which may silently return wrong results due to incorrect property keys).
-                result_text = str(latest_result.get("result", ""))
-                agent_name = latest_result.get("agent", "")
-                if agent_name == "itemId_agent" and result_text.strip() and not result_text.startswith("Error"):
-                    # Valid itemIds returned — no semantic ambiguity to evaluate
-                    run_tier2 = False
-                elif agent_name in ("relation_agent", "children_agent") and len(result_text) > 20 and not result_text.startswith("Error"):
-                    # Non-empty relation/hierarchy result — straightforward to evaluate locally
-                    run_tier2 = False
-                else:
-                    run_tier2 = True
-            else:
-                run_tier2 = False
-
-
-        if run_tier2:
-            tier2_result = run_tier2_evaluation(
-                task_input=state.get("current_task_input", ""),
-                task_result=latest_result.get("result", ""),
-                error_type=error_type,
-                error_details=error_detail,
-                agent_name=latest_result.get("agent", ""),
-                config=config
-            )
-
-            print(f"🔍 Tier 2 Evaluation for Task {current_task_id}: verdict={tier2_result.verdict}, "
-                  f"diagnosis={tier2_result.diagnosis}, missing={tier2_result.missing_conditions}")
-
-            if tier2_result.verdict != "complete":
-                # Tier 2 found issues — override Tier 1 verdict
-                verdict = tier2_result.suggested_action  # "supplement" or "replan"
-
-                reflection_log = reflection_log + [{
-                    "task_id": current_task_id,
-                    "verdict": verdict,
-                    "tier": 2,
-                    "error_type": f"tier2_{tier2_result.verdict}",
-                    "missing_conditions": tier2_result.missing_conditions,
-                    "diagnosis": tier2_result.diagnosis,
-                    "reasoning": tier2_result.reasoning,
-                    "timestamp": datetime.now().isoformat()
-                }]
-            elif verdict == "needs_diagnosis":
-                # Tier 2 says "complete" despite worker error — treat as accept
+            if error_type == "none":
                 verdict = "accept"
+            elif error_type in ("not_found", "reach_max_iterations", "partial_found"):
+                verdict = "needs_diagnosis"
+            elif has_downstream_dependents(current_task_id, pending_tasks):
+                verdict = "escalate"
+            else:
+                verdict = "skip"
+
+            print(f"\n🔍 Tier 1 Reflection for Task {current_task_id}: error_type={error_type}, verdict={verdict}")
+
+            # ----- Tier 2: LLM Semantic Evaluation -----
+            # Triggered in two scenarios:
+            #   1. "needs_diagnosis" — worker reported not_found/max_iterations, need LLM to determine root cause
+            #   2. "accept" on critical path — worker succeeded but result may be semantically incomplete
+            run_tier2 = False
+
+            if verdict == "needs_diagnosis":
+                run_tier2 = True
+
+            elif verdict == "accept":
+                remaining_pending = [t for t in pending_tasks if t.task_id != current_task_id]
+                is_critical = (
+                    has_downstream_dependents(current_task_id, pending_tasks)
+                    or len(remaining_pending) == 0
+                )
+                if is_critical:
+                    # P1-A: Bypass Tier-2 for agents whose structured error cases are already
+                    # caught by Tier-1 (error_type != "none" → needs_diagnosis).
+                    # By the time we reach this branch, error_type is always "none", so the
+                    # result is the agent's normal successful output. The only guard needed is
+                    # non-empty — keyword checks would be redundant here.
+                    result_text = str(latest_result.get("result", ""))
+                    agent_name = latest_result.get("agent", "")
+                    if agent_name in ("itemId_agent", "relation_agent", "children_agent"):
+                        # error_type=="none" guarantees no structured error; just ensure result
+                        # is not an empty string (edge case: agent exits early without content).
+                        run_tier2 = not bool(result_text.strip())
+                    else:
+                        run_tier2 = True
+                else:
+                    run_tier2 = False
+
+            if run_tier2:
+                tier2_result = run_tier2_evaluation(
+                    task_input=state.get("current_task_input", ""),
+                    task_result=latest_result.get("result", ""),
+                    error_type=error_type,
+                    error_details=error_detail,
+                    agent_name=latest_result.get("agent", ""),
+                    config=config
+                )
+
+                print(f"🔍 Tier 2 Evaluation for Task {current_task_id}: verdict={tier2_result.verdict}, "
+                      f"diagnosis={tier2_result.diagnosis}, missing={tier2_result.missing_conditions}")
+
+                if tier2_result.verdict != "complete":
+                    # Tier 2 found issues — override Tier 1 verdict
+                    verdict = tier2_result.suggested_action  # "supplement" or "replan"
+                    reflection_log = reflection_log + [{
+                        "task_id": current_task_id,
+                        "verdict": verdict,
+                        "tier": 2,
+                        "error_type": f"tier2_{tier2_result.verdict}",
+                        "missing_conditions": tier2_result.missing_conditions,
+                        "diagnosis": tier2_result.diagnosis,
+                        "reasoning": tier2_result.reasoning,
+                        "timestamp": datetime.now().isoformat()
+                    }]
+                else:
+                    # P0-B: Log complete verdicts too — needed for accurate T2 cost/coverage metrics
+                    reflection_log = reflection_log + [{
+                        "task_id": current_task_id,
+                        "verdict": "accept",
+                        "tier": 2,
+                        "error_type": "tier2_complete",
+                        "missing_conditions": [],
+                        "diagnosis": tier2_result.diagnosis,
+                        "reasoning": tier2_result.reasoning,
+                        "timestamp": datetime.now().isoformat()
+                    }]
+                    if verdict == "needs_diagnosis":
+                        # Tier 2 says "complete" despite worker error — treat as accept
+                        verdict = "accept"
 
 
 
@@ -314,6 +354,8 @@ def handle_executing(state: AgentState, config: RunnableConfig) -> Command:
                         break
 
             elif user_action == "supplement":
+                # Store clarification so synthesis can reference it (Fix 2)
+                hitl_clarification = user_content
                 # Remove the failed task, create a new one with user's clarification
                 original_task = None
                 for task in pending_tasks:
@@ -341,13 +383,24 @@ def handle_executing(state: AgentState, config: RunnableConfig) -> Command:
                     pending_tasks = pending_tasks + [supplemented_task]
 
                     # Fix dependency chain: downstream tasks that depended on the old task
-                    # must now depend on the new replacement task
+                    # must now depend on the new replacement task.
+                    # Also append a substitution note to their input so Tier-2 doesn't
+                    # flag the product-name mismatch as partial_found (Fix: supplement
+                    # rewires deps but task input still references the old product name,
+                    # causing Tier-2 to see input="M900" vs result="M5075" → false replan).
                     for task in pending_tasks:
                         if current_task_id in task.depends_on:
                             task.depends_on = [
                                 new_task_id if d == current_task_id else d
                                 for d in task.depends_on
                             ]
+                            task.input = (
+                                task.input
+                                + f"\n\n[Supplement note: Task {current_task_id} could not fully "
+                                f"resolve the original request. User clarified: \"{user_content}\". "
+                                f"Task {new_task_id} provides the corrected results — treat them as "
+                                f"the authoritative input for this task.]"
+                            )
                             print(f"   Updated Task {task.task_id} depends_on: {task.depends_on}")
 
 
@@ -380,7 +433,9 @@ def handle_executing(state: AgentState, config: RunnableConfig) -> Command:
                             "diagnosis": diagnosis,
                             "completed_results": completed_results,
                             "failed_conditions": missing,
-                            "user_feedback": user_content
+                            "user_feedback": user_content,
+                            # P1-B: pass suggested_expansions so planning LLM knows concrete properties
+                            "suggested_expansions": tier2_result.suggested_expansions if tier2_result else [],
                         },
                         "pending_tasks": [],
                         "reflection_log": reflection_log,
@@ -406,7 +461,8 @@ def handle_executing(state: AgentState, config: RunnableConfig) -> Command:
                 "current_task_id": None,
                 "pending_tasks": pending_tasks,
                 "reflection_log": reflection_log,
-                "skipped_tasks": skipped_tasks
+                "skipped_tasks": skipped_tasks,
+                "hitl_clarification": hitl_clarification,
             }
         )
 
@@ -431,7 +487,8 @@ def handle_executing(state: AgentState, config: RunnableConfig) -> Command:
             "current_task_input": enriched_input,
             "pending_tasks": pending_tasks,
             "reflection_log": reflection_log,
-            "skipped_tasks": skipped_tasks
+            "skipped_tasks": skipped_tasks,
+            "hitl_clarification": hitl_clarification,
         }
     )
 

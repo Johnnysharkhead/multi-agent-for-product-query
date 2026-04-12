@@ -47,6 +47,7 @@ exports/
 thesis/
 handoff/
 .claude/
+docs/
 
 # UI feedback data
 user_feedback.json

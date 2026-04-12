@@ -32,6 +32,7 @@ class AgentState(TypedDict):
     skipped_tasks: list[int]
     replan_context: Optional[dict]
     hitl_clarification: Optional[str]   # user's clarification from HITL replan
+    enable_reflection: Optional[bool]   # P2-C: set False to bypass Tier-1/Tier-2/HITL for baseline comparison
 
     final_answer: Optional[str]
 
@@ -51,5 +52,6 @@ def create_initial_state(user_query: str) -> AgentState:
         skipped_tasks=[],
         replan_context=None,
         hitl_clarification=None,
+        enable_reflection=True,
         final_answer=None
     )
