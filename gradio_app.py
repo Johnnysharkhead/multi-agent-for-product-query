@@ -9,6 +9,7 @@ import io
 import sys
 import os
 import time
+import urllib.parse
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -168,6 +169,7 @@ def process_query_stream(message):
         
         # Prepare config with thread_id (required by checkpointer) and LangFuse callback
         invoke_config = {"configurable": {"thread_id": str(uuid4())}}
+        metadata["thread_id"] = invoke_config["configurable"]["thread_id"]
         if hasattr(app, '_langfuse_handler') and app._langfuse_handler:
             invoke_config["callbacks"] = [app._langfuse_handler]
 
@@ -596,10 +598,31 @@ custom_css = """
     overflow-y: auto;
 }
 .feedback-section {
-    background: #f8f9fa;
-    padding: 20px;
-    border-radius: 10px;
-    margin-top: 15px;
+    background: linear-gradient(135deg, #f0f4ff 0%, #fafbff 100%);
+    padding: 16px 20px;
+    border-radius: 12px;
+    margin-top: 16px;
+    border: 1px solid #e0e7ff;
+}
+.feedback-rating-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+.feedback-rating-row button {
+    min-width: 90px !important;
+    border-radius: 20px !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+}
+/* 固定日志框高度，内部滚动 */
+#logs_output_code .cm-editor {
+    height: 480px !important;
+    max-height: 480px !important;
+}
+#logs_output_code .cm-scroller {
+    overflow-y: auto !important;
 }
 .hitl-panel {
     background: linear-gradient(145deg, #fff8e1 0%, #fff3cd 100%);
@@ -622,7 +645,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     </div>
     """)
 
-    with gr.Accordion("🆕 Release Notes", open=True):
+    with gr.Accordion("🆕 Release Notes", open=False):
         gr.Markdown("""
         ### 04/13 Updates
         * **Support for part number queries** 
@@ -761,33 +784,35 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
 
             # Feedback section
             with gr.Group(elem_classes=["feedback-section"]):
-                gr.Markdown("#### 💭 Was this answer helpful?")
-                with gr.Row():
-                    thumbs_up = gr.Button("👍 Yes", size="sm")
-                    thumbs_down = gr.Button("👎 No", size="sm")
-                
+                gr.Markdown("**💭 Was this answer helpful?**")
+                with gr.Row(elem_classes=["feedback-rating-row"]):
+                    thumbs_up = gr.Button("👍  Helpful", size="lg")
+                    thumbs_down = gr.Button("👎  Not helpful", size="lg")
+                    feedback_status = gr.Markdown("")
                 feedback_text = gr.Textbox(
                     label="Additional comments (optional)",
-                    placeholder="Share your thoughts...",
-                    lines=2
+                    placeholder="Any details to share? (optional)",
+                    lines=1
                 )
-                submit_feedback_btn = gr.Button("Submit Feedback", size="sm")
-                feedback_status = gr.Markdown("")
+                submit_feedback_btn = gr.Button("✅ Submit Feedback", size="sm", variant="primary")
         
         # Right column - Detailed Logs
         with gr.Column(scale=1):
             gr.Markdown("### 🔍 Reasoning Process")
+            with gr.Row():
+                export_btn = gr.Button("📥 Export Logs", size="sm")
+                eval_btn = gr.Button("📊 Metrics Dashboard", size="sm", variant="secondary")
+                history_btn = gr.Button("🕘 Query History", size="sm", variant="secondary")
+                export_status = gr.Markdown("")
             with gr.Accordion("View Full Logs", open=True):
                 logs_output = gr.Code(
                     value="# Logs will appear here after processing\n# All reasoning steps will be shown in real-time\n",
                     label="System Logs",
                     language="shell",
-                    lines=25
+                    lines=25,
+                    elem_id="logs_output_code"
                 )
-            with gr.Row():
-                export_btn = gr.Button("📥 Export Logs", size="sm")
-                eval_btn = gr.Button("📊 Evaluate", size="sm", variant="secondary")
-                export_status = gr.Markdown("")
+            nav_url_state = gr.State("")
     
     # Hidden state to track current Q&A, rating, logs, and metadata
     current_question = gr.State("")
@@ -910,33 +935,82 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         outputs=[export_status]
     )
 
-    # Evaluation handler — launches web dashboard in browser
-    _dashboard_proc = [None]  # mutable container to track the subprocess across calls
+    def _dashboard_base_url() -> str:
+        explicit_base = (os.getenv("DASHBOARD_BASE_URL") or "").rstrip("/")
+        if explicit_base:
+            return explicit_base
+        if os.getenv("KUBERNETES_SERVICE_HOST"):
+            return ""
+        local_port = os.getenv("DASHBOARD_PORT", "8501")
+        return f"http://127.0.0.1:{local_port}".rstrip("/")
 
+    def _build_dashboard_url(path: str) -> str:
+        base = _dashboard_base_url()
+        if base:
+            return f"{base}{path}"
+        return path
+
+    def _thread_id_from_metadata(metadata) -> str:
+        thread_id = (metadata or {}).get("thread_id", "")
+        if thread_id:
+            return thread_id
+        invoke_cfg = (metadata or {}).get("invoke_config") or {}
+        configurable = invoke_cfg.get("configurable") or {}
+        return configurable.get("thread_id", "")
+
+    # Evaluation handler — open dashboard detail in a new tab
     def handle_evaluate(metadata):
-        import subprocess, sys, os
         trace_id = (metadata or {}).get("last_trace_id")
-        dashboard_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eval_dashboard_web.py")
-        cmd = [sys.executable, dashboard_script]
-        if trace_id:
-            cmd += ["--trace-id", trace_id]
-        # Kill previous dashboard process if still running (frees port 8501)
-        prev = _dashboard_proc[0]
-        if prev is not None and prev.poll() is None:
-            prev.terminate()
-            try:
-                prev.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                prev.kill()
-        _dashboard_proc[0] = subprocess.Popen(cmd)
-        if trace_id:
-            return f"📊 Dashboard opening in browser (trace: `{trace_id}`)"
-        return "📊 Dashboard opening in browser (latest trace)"
+        if not trace_id:
+            return "⚠️ No trace found. Please run a query first.", ""
+        url = _build_dashboard_url(f"/dashboard/{urllib.parse.quote(trace_id)}")
+        return (
+            f"📊 Opening dashboard for trace: `{trace_id}`（new tab）<br>"
+            f"<a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\">Open dashboard</a>",
+            url,
+        )
+
+    # History handler — open global history (paginated) in a new tab
+    def handle_history(metadata):
+        url = "/dashboard/"
+        final_url = _build_dashboard_url(url)
+        message = "🕘 Opening dashboard history (all traces, paginated) in new tab"
+        return (
+            message
+            + f"<br><a href=\"{final_url}\" target=\"_blank\" rel=\"noopener noreferrer\">Open history</a>",
+            final_url,
+        )
 
     eval_btn.click(
         fn=handle_evaluate,
         inputs=[current_metadata],
-        outputs=[export_status]
+        outputs=[export_status, nav_url_state]
+    ).then(
+        fn=None,
+        inputs=[nav_url_state],
+        outputs=[],
+        js="""
+        (url) => {
+            if (!url) return;
+            window.open(url, "_blank", "noopener,noreferrer");
+        }
+        """
+    )
+
+    history_btn.click(
+        fn=handle_history,
+        inputs=[current_metadata],
+        outputs=[export_status, nav_url_state]
+    ).then(
+        fn=None,
+        inputs=[nav_url_state],
+        outputs=[],
+        js="""
+        (url) => {
+            if (!url) return;
+            window.open(url, "_blank", "noopener,noreferrer");
+        }
+        """
     )
 
     # Rating buttons

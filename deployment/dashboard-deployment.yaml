@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: ${NAMESPACE}
+  name: ${APP_NAME}-dashboard
+  labels:
+    name: ${APP_NAME}-dashboard
+spec:
+  selector:
+    matchLabels:
+      name: ${APP_NAME}-dashboard
+  replicas: 1
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        name: ${APP_NAME}-dashboard
+    spec:
+      containers:
+        - name: ${APP_NAME}-dashboard
+          image: "${DOCKER_REGISTRY_PATH}:${IMAGE_VERSION}"
+          imagePullPolicy: Always
+          command:
+            - /bin/sh
+            - -c
+            - python dashboard_web_app.py --host 0.0.0.0 --port 8501
+          env:
+            - name: LANGFUSE_SECRET_KEY
+              value: "${LANGFUSE_SECRET_KEY}"
+            - name: LANGFUSE_PUBLIC_KEY
+              value: "${LANGFUSE_PUBLIC_KEY}"
+            - name: LANGFUSE_BASE_URL
+              value: "${LANGFUSE_BASE_URL}"
+            - name: DASHBOARD_HOST
+              value: "0.0.0.0"
+            - name: DASHBOARD_PORT
+              value: "8501"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          ports:
+            - containerPort: 8501
+              protocol: TCP
+              name: http

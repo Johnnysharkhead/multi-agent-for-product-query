@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+set -euo pipefail
+
 BASE=$(git rev-parse --show-toplevel)
 SCRIPT_NAME=$(basename ${0})
 PARENT_DIR="$(dirname "${BASE}")"
@@ -29,6 +31,28 @@ help_message() {
 }
 
 source "$BASE/deployment/.env" || true
+
+required_env_vars=(
+  NAMESPACE
+  APP_NAME
+  DOCKER_REGISTRY_PATH
+  IMAGE_VERSION
+  PORT
+  INGRESS_HOST
+)
+
+validate_env() {
+  local missing=0
+  for var_name in "${required_env_vars[@]}"; do
+    if [ -z "${!var_name:-}" ]; then
+      echo "$SCRIPT_NAME: Missing required env var in deployment/.env: $var_name"
+      missing=1
+    fi
+  done
+  if [ "$missing" -ne 0 ]; then
+    exit 1
+  fi
+}
 
 # common: Processes Kubernetes YAML files, substituting environment variables.
 common() {
@@ -66,11 +90,26 @@ common() {
 
 apply() {
   echo "--- Deployment Preparation ---"
-  echo "Kubernetes configurations for '$APP_NAME' have been processed into '$OUTPUT_DIR'."
+  echo "Kubernetes configurations for '$APP_NAME' (gradio + dashboard) have been processed into '$OUTPUT_DIR'."
   kubectl apply -f "$OUTPUT_DIR" --wait=true -n "${NAMESPACE}"
+
+  echo "--- Waiting for deployments ---"
+  kubectl rollout status deployment/${APP_NAME} -n "${NAMESPACE}" --timeout=180s
+  if kubectl get deployment "${APP_NAME}-dashboard" -n "${NAMESPACE}" >/dev/null 2>&1; then
+    kubectl rollout status deployment/${APP_NAME}-dashboard -n "${NAMESPACE}" --timeout=180s
+  fi
+
+  echo "--- Services ---"
+  kubectl get svc "${APP_NAME}" -n "${NAMESPACE}" || true
+  kubectl get svc "${APP_NAME}-dashboard" -n "${NAMESPACE}" || true
+
+  echo "--- Ingress ---"
+  kubectl get ingress "${APP_NAME}" -n "${NAMESPACE}" || true
+  echo "Done. Dashboard routes should be available at: https://${INGRESS_HOST}/dashboard/ and https://${INGRESS_HOST}/dashboard/{trace_id}"
 }
 
 if [ "$OPERATION" = "apply" ]; then
+  validate_env
   common
   apply
 else

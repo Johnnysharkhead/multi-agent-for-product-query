@@ -33,6 +33,9 @@ LABEL version="0.1.0"
 WORKDIR /app
 
 COPY gradio_app.py ./
+COPY dashboard_web_app.py ./
+COPY eval_dashboard_web.py ./
+COPY quick_eval_dashboard.py ./
 COPY start_ui.sh ./
 COPY properties-full-schema.json ./
 
