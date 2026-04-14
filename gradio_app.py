@@ -651,7 +651,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         reasoning_model_dropdown = gr.Dropdown(
             label="🤖 Reasoning Model (for planning and executing agents)",
             choices=[
-                #"prisma_qwen_3.5",
+                "prisma_qwen_3.5",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
                 "prisma_g_claude_sonnet_4_5",
@@ -670,7 +670,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         synthesis_model_dropdown = gr.Dropdown(
             label="✨ Synthesis Model (for generating final answer)",
             choices=[
-                #"prisma_qwen_3.5",
+                "prisma_qwen_3.5",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
                 "prisma_g_claude_sonnet_4_5",
@@ -689,7 +689,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         filtering_item_model_dropdown = gr.Dropdown(
             label="🔍 Filtering Item Model (for multi-condition filtering agent)",
             choices=[
-                #"prisma_qwen_3.5",
+                "prisma_qwen_3.5",
                 "prisma_g_claude_haiku_4_5",
                 "prisma_g_claude_opus_4_6",
                 "prisma_g_claude_sonnet_4_5",
