@@ -29,6 +29,7 @@ from quick_eval_dashboard import (
     get_trace,
     get_observations,
     build_agent_observation_map,
+    LANGGRAPH_NODE_MAP,
     compute_token_metrics,
     compute_latency_metrics,
     compute_traversal_metrics,
@@ -125,6 +126,27 @@ def collect_metrics(trace_id: Optional[str] = None):
     primary_obs = per_trace_obs[primary_trace.id]
 
     raw_output = getattr(primary_trace, "output", None)
+
+    # Model configuration from trace metadata (source of truth from Gradio selection)
+    primary_meta = getattr(primary_trace, "metadata", {}) or {}
+    first_meta = getattr(all_traces[0], "metadata", {}) or {} if all_traces else {}
+    selected_models = {
+        "reasoning_model": (
+            primary_meta.get("reasoning_model")
+            or first_meta.get("reasoning_model")
+            or ""
+        ),
+        "synthesis_model": (
+            primary_meta.get("synthesis_model")
+            or first_meta.get("synthesis_model")
+            or ""
+        ),
+        "filtering_item_model": (
+            primary_meta.get("filtering_item_model")
+            or first_meta.get("filtering_item_model")
+            or ""
+        ),
+    }
 
     # Merge reflection_log across all traces (deduplicate by task_id + tier + timestamp)
     refl_log_data: list = []
@@ -255,6 +277,82 @@ def collect_metrics(trace_id: Optional[str] = None):
                     "start_offset": max(0.0, (min(a_starts) - trace_t0).total_seconds()),
                     "end_offset":   (max(a_ends) - trace_t0).total_seconds(),
                 })
+
+    # ── Model Configuration entries (used workers + orchestrator + synthesis) ──
+    worker_display_map = {
+        "itemId_agent": LANGGRAPH_NODE_MAP.get("itemId_extraction_agent", "ItemID Agent"),
+        "property_agent": LANGGRAPH_NODE_MAP.get("property_query_agent", "Property Agent"),
+        "relation_agent": LANGGRAPH_NODE_MAP.get("relation_agent", "Relation Agent"),
+        "children_agent": LANGGRAPH_NODE_MAP.get("children_agent", "Children Agent"),
+        "filtering_property_agent": LANGGRAPH_NODE_MAP.get("filtering_property_agent", "Filtering Agent"),
+        "partNum_agent": LANGGRAPH_NODE_MAP.get("partNum_agent", "PartNum Agent"),
+    }
+
+    used_worker_keys = set()
+    for task in dag_tasks:
+        agent_key = task.get("agent_choose")
+        if agent_key in worker_display_map:
+            used_worker_keys.add(agent_key)
+    for detail in per_task_details.values():
+        agent_key = detail.get("agent")
+        if agent_key in worker_display_map:
+            used_worker_keys.add(agent_key)
+
+    model_config_entries: list[dict] = []
+
+    for agent_key in sorted(used_worker_keys):
+        display_name = worker_display_map[agent_key]
+        model_name = per_agent_models.get(display_name, "")
+        if not model_name:
+            if agent_key == "filtering_property_agent":
+                model_name = selected_models.get("filtering_item_model", "")
+            else:
+                model_name = selected_models.get("reasoning_model", "")
+        if model_name:
+            model_config_entries.append({"name": display_name, "model": model_name})
+
+    orchestrator_name = LANGGRAPH_NODE_MAP.get("orchestrator_agent", "Orchestrator")
+    orchestrator_model = per_agent_models.get(orchestrator_name, "") or selected_models.get("reasoning_model", "")
+    if orchestrator_model:
+        model_config_entries.append({"name": orchestrator_name, "model": orchestrator_model})
+
+    def _obs_output_text(o) -> str:
+        raw_out = getattr(o, "output", None)
+        if isinstance(raw_out, str):
+            return raw_out
+        if isinstance(raw_out, dict):
+            content = raw_out.get("content", "")
+            if isinstance(content, str):
+                return content
+            if isinstance(content, list):
+                return " ".join(
+                    (c.get("text", "") if isinstance(c, dict) else str(c))
+                    for c in content
+                )
+            return str(raw_out)
+        return str(raw_out or "")
+
+    synthesis_model = ""
+    for o in sorted(
+        primary_obs,
+        key=lambda x: _tz(getattr(x, "start_time", None)) or datetime.min.replace(tzinfo=timezone.utc),
+        reverse=True,
+    ):
+        meta_o = (getattr(o, "metadata", {}) or {})
+        if meta_o.get("langgraph_node") != "orchestrator_agent":
+            continue
+        if (getattr(o, "type", "") or "").upper() != "GENERATION":
+            continue
+        out_text = _obs_output_text(o)
+        if out_text and "tasks_needed" not in out_text and len(out_text) > 20:
+            synthesis_model = getattr(o, "model", None) or meta_o.get("ls_model_name") or ""
+            if synthesis_model:
+                break
+
+    if not synthesis_model:
+        synthesis_model = selected_models.get("synthesis_model", "")
+    if synthesis_model:
+        model_config_entries.append({"name": "Synthesis", "model": synthesis_model})
 
     # ── Query / answer ────────────────────────────────────────────────────────
     # Query from the FIRST trace (original user input)
@@ -504,6 +602,8 @@ def collect_metrics(trace_id: Optional[str] = None):
         "dag_skip":        list(dag_skip),
         "per_task_details":   per_task_details,
         "per_agent_models":   per_agent_models,
+        "selected_models":    selected_models,
+        "model_config_entries": model_config_entries,
         "per_agent_timeline": per_agent_timeline,
         "reflection_log":     refl_log_data,
         # ── NEW: reflection analysis ──
@@ -1406,9 +1506,18 @@ def build_html(m: dict) -> str:
 
     # ── Model pills ──
     model_pills = ""
-    for agent_name, model_id in sorted(models.items()):
-        short = _shorten_model(model_id)
-        model_pills += f'<span class="pill"><span class="pill-label">{_esc(agent_name)}</span> {_esc(short)}</span>'
+    model_entries = m.get("model_config_entries", []) or []
+    for entry in model_entries:
+        model_label = entry.get("name", "")
+        model_id = entry.get("model", "")
+        if model_label and model_id:
+            short = _shorten_model(model_id)
+            model_pills += f'<span class="pill"><span class="pill-label">{_esc(model_label)}</span> {_esc(short)}</span>'
+
+    if not model_pills:
+        for agent_name, model_id in sorted(models.items()):
+            short = _shorten_model(model_id)
+            model_pills += f'<span class="pill"><span class="pill-label">{_esc(agent_name)}</span> {_esc(short)}</span>'
 
     # P1/P2 sections
     gantt_html    = _build_gantt_html(m.get("per_agent_timeline", []), m["latency_s"])

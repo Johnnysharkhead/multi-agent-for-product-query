@@ -9,6 +9,7 @@ import io
 import sys
 import os
 import time
+import re
 import urllib.parse
 from datetime import datetime
 from pathlib import Path
@@ -105,7 +106,7 @@ def process_query(message):
     return final_answer, detailed_logs, message
 
 
-def process_query_stream(message):
+def process_query_stream(message, tester_email: str = ""):
     """
     Stream-enabled version of process_query.
     Yields real-time updates of logs and answers during processing.
@@ -141,7 +142,8 @@ def process_query_stream(message):
         #"filtering_item_model": filtering_item_model,
         "start_time": start_time,
         "total_tokens": 0,
-        "elapsed_time": 0
+        "elapsed_time": 0,
+        "tester_email": tester_email or ""
     }
     
     try:
@@ -170,6 +172,13 @@ def process_query_stream(message):
         # Prepare config with thread_id (required by checkpointer) and LangFuse callback
         invoke_config = {"configurable": {"thread_id": str(uuid4())}}
         metadata["thread_id"] = invoke_config["configurable"]["thread_id"]
+        invoke_config["metadata"] = {
+            "tester_email": tester_email or "",
+            "thread_id": metadata["thread_id"],
+            "reasoning_model": reasoning_model,
+            "synthesis_model": synthesis_model,
+            "filtering_item_model": filtering_item_model,
+        }
         if hasattr(app, '_langfuse_handler') and app._langfuse_handler:
             invoke_config["callbacks"] = [app._langfuse_handler]
 
@@ -517,7 +526,7 @@ def export_logs(logs, question, metadata=None):
     return filename, f"✅ Logs exported to: {filename}"
 
 
-def save_feedback(question, answer, rating, comment):
+def save_feedback(question, answer, rating, comment, tester_email):
     """Save user feedback to a JSON file."""
 
     feedback_dir = Path(os.getenv("FEEDBACK_DIR", "/data/feedback"))
@@ -529,7 +538,8 @@ def save_feedback(question, answer, rating, comment):
         "question": question,
         "answer": answer,
         "rating": rating,
-        "comment": comment
+        "comment": comment,
+        "tester_email": tester_email or ""
     }
     
     try:
@@ -549,74 +559,90 @@ def save_feedback(question, answer, rating, comment):
         return f"❌ Error saving feedback: {str(e)}"
 
 
-def submit_feedback(question, answer, rating_type, comment):
+def submit_feedback(question, answer, rating_type, comment, tester_email):
     """Handle feedback submission."""
     if not question:
         return "No question to rate. Please ask a question first."
     if rating_type is None:
         return "Please click 👍 or 👎 before submitting."
-    return save_feedback(question, answer, rating_type, comment)
+    if not tester_email:
+        return "Please enter your Axis email before submitting feedback."
+    return save_feedback(question, answer, rating_type, comment, tester_email)
 
 
 # Create custom CSS for modern styling
 custom_css = """
+/* ── Global ──────────────────────────────────── */
 .gradio-container {
-    font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Inter', 'SF Pro Display', -apple-system, BlinkMacSystemFont,
+                 'Segoe UI', system-ui, sans-serif;
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
+.gradio-container hr {
+    border: none !important;
+    border-top: 1px solid #e9edf5 !important;
+    margin: 24px 0 !important;
+}
+
+/* ── Answer box ───────────────────────────────── */
+.answer-box {
+    background: #ffffff;
+    color: #0d1b2a;
+    padding: 24px 28px;
+    border-radius: 12px;
+    font-size: 15px;
+    line-height: 1.8;
+    font-weight: 400;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 12px rgba(0,0,0,0.04);
+    border: 1px solid #e2e8f0;
+}
+.answer-box p { margin: 0 0 12px 0; }
+.answer-box h1, .answer-box h2, .answer-box h3 { color: #1a1a1a; font-weight: 600; }
+.answer-box code {
+    background: #f1f5f9; padding: 2px 6px; border-radius: 4px;
+    font-size: 13px; color: #1e3a5f;
+}
+
+/* ── Question box ─────────────────────────────── */
 .question-box {
-    background: linear-gradient(145deg, #ffffff 0%, #f8f9fa 100%);
-    color: #2d3748;
+    background: #ffffff;
+    color: #0d1b2a;
     padding: 18px 22px;
     border-radius: 12px;
     font-size: 15px;
     line-height: 1.5;
     font-weight: 600;
-    text-shadow: 1px 1px 2px rgba(255,255,255,0.8), -1px -1px 2px rgba(0,0,0,0.1);
-    box-shadow: 0 4px 6px rgba(0,0,0,0.07), inset 0 1px 0 rgba(255,255,255,0.9);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
     border: 1px solid #e2e8f0;
 }
-.answer-box {
-    background: linear-gradient(145deg, #ffffff 0%, #fafbfc 100%);
-    color: #1a202c;
-    padding: 20px 24px;
-    border-radius: 12px;
-    font-size: 16px;
-    line-height: 1.7;
-    font-weight: 500;
-    text-shadow: 1px 1px 2px rgba(255,255,255,0.8), -1px -1px 2px rgba(0,0,0,0.1);
-    box-shadow: 0 4px 6px rgba(0,0,0,0.07), inset 0 1px 0 rgba(255,255,255,0.9);
-    border: 1px solid #e2e8f0;
+
+/* ── Quick Examples spacing ───────────────────── */
+.quick-examples-title {
+    margin-bottom: 6px !important;
 }
+.quick-examples-title p {
+    margin-bottom: 6px !important;
+}
+.quick-examples-row {
+    margin-bottom: 6px !important;
+}
+.question-row {
+    margin-top: 4px !important;
+}
+
+/* ── Log box ──────────────────────────────────── */
 .log-box {
-    background: #1e1e1e;
+    background: #1a1d23;
     color: #d4d4d4;
-    font-family: 'Monaco', 'Menlo', monospace;
+    font-family: 'Monaco', 'Menlo', 'Fira Code', monospace;
     font-size: 12px;
     padding: 15px;
     border-radius: 8px;
     max-height: 500px;
     overflow-y: auto;
 }
-.feedback-section {
-    background: linear-gradient(135deg, #f0f4ff 0%, #fafbff 100%);
-    padding: 16px 20px;
-    border-radius: 12px;
-    margin-top: 16px;
-    border: 1px solid #e0e7ff;
-}
-.feedback-rating-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 4px;
-}
-.feedback-rating-row button {
-    min-width: 90px !important;
-    border-radius: 20px !important;
-    font-size: 15px !important;
-    font-weight: 600 !important;
-}
-/* 固定日志框高度，内部滚动 */
 #logs_output_code .cm-editor {
     height: 480px !important;
     max-height: 480px !important;
@@ -624,26 +650,286 @@ custom_css = """
 #logs_output_code .cm-scroller {
     overflow-y: auto !important;
 }
+
+/* ── Feedback section ─────────────────────────── */
+.feedback-section {
+    background: #ffffff;
+    padding: 22px 24px;
+    border-radius: 14px;
+    margin-top: 20px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+}
+.feedback-intro p {
+    margin: 0 !important;
+}
+.feedback-status p {
+    margin: 6px 0 2px 0 !important;
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+}
+.feedback-tip p {
+    margin: 4px 0 0 0 !important;
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+    color: #64748b !important;
+}
+/* Helpful button — green tint */
+.feedback-btn-helpful button {
+    height: 48px !important;
+    border-radius: 8px !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    border: 1.5px solid #bbf7d0 !important;
+    background: #f0fdf4 !important;
+    color: #15803d !important;
+    transition: all 0.15s ease !important;
+    box-shadow: none !important;
+}
+.feedback-btn-helpful button:hover {
+    background: #dcfce7 !important;
+    border-color: #22c55e !important;
+    box-shadow: 0 2px 10px rgba(34, 197, 94, 0.20) !important;
+    transform: translateY(-1px) !important;
+}
+/* Not helpful button — red tint */
+.feedback-btn-nothelp button {
+    height: 48px !important;
+    border-radius: 8px !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    border: 1.5px solid #fecaca !important;
+    background: #fff5f5 !important;
+    color: #dc2626 !important;
+    transition: all 0.15s ease !important;
+    box-shadow: none !important;
+}
+.feedback-btn-nothelp button:hover {
+    background: #fee2e2 !important;
+    border-color: #ef4444 !important;
+    box-shadow: 0 2px 10px rgba(239, 68, 68, 0.20) !important;
+    transform: translateY(-1px) !important;
+}
+.feedback-btn-helpful button *,
+.feedback-btn-nothelp button * {
+    font-size: 15px !important;
+}
+/* Submit feedback button — Ask style base + feedback size overrides */
+.submit-btn.feedback-submit-btn button {
+    width: 58% !important;
+    min-height: 50px !important;
+    height: 50px !important;
+    border-radius: 8px !important;
+    font-size: 14px !important;
+    margin: 6px auto 0 auto !important;
+}
+.submit-btn.feedback-submit-btn button * {
+    font-size: 14px !important;
+}
+
+/* ── HITL panel ───────────────────────────────── */
 .hitl-panel {
-    background: linear-gradient(145deg, #fff8e1 0%, #fff3cd 100%);
-    border: 1px solid #ffc107;
+    background: linear-gradient(145deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1px solid #f59e0b;
     border-radius: 12px;
-    padding: 20px;
-    margin-top: 12px;
-    box-shadow: 0 2px 8px rgba(255, 193, 7, 0.15);
+    padding: 20px 24px;
+    margin-top: 16px;
+    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.12);
+}
+
+/* ── Email gate overlay ───────────────────────── */
+.email-gate-overlay {
+    position: relative !important;
+    display: block !important;
+    margin: 8px 0 10px 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    pointer-events: auto !important;
+}
+.email-gate-overlay[style*="display: none"],
+.email-gate-overlay[style*="display:none"] {
+    display: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    pointer-events: none !important;
+}
+.email-gate-card {
+    width: min(400px, 92vw) !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 16px !important;
+    box-shadow: 0 8px 32px rgba(15, 23, 42, 0.10) !important;
+    padding: 36px 32px 28px 32px !important;
+    position: relative !important;
+    z-index: 1 !important;
+    margin: 0 auto !important;
+}
+/* ── Email gate input textbox ─────────────────── */
+.email-gate-input input {
+    font-size: 15px !important;
+    border: 1.5px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    padding: 12px 14px !important;
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+.email-gate-input input:focus {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
+    background: #ffffff !important;
+    outline: none !important;
+}
+.email-gate-input label {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: #374151 !important;
+    margin-bottom: 6px !important;
+}
+/* ── Continue button ──────────────────────────── */
+.email-gate-card button.primary {
+    width: 100% !important;
+    height: 46px !important;
+    background: #2563eb !important;
+    border: none !important;
+    border-radius: 10px !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    color: #ffffff !important;
+    margin-top: 12px !important;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.30) !important;
+    transition: background 0.15s ease, box-shadow 0.15s ease !important;
+}
+.email-gate-card button.primary:hover {
+    background: #1d4ed8 !important;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.40) !important;
+}
+.email-gate-card button.primary:active {
+    background: #1e40af !important;
+    box-shadow: none !important;
+}
+
+/* ── Tester email badge ───────────────────────── */
+.tester-email-badge {
+    margin: 8px 0 2px 0;
+    color: #1a1a1a;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* ── Example pill buttons ─────────────────────── */
+.example-pill button {
+    background: #ffffff !important;
+    border: 1.5px solid #FFE066 !important;
+    border-radius: 999px !important;
+    color: #1a1a1a !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    transition: all 0.15s ease !important;
+    box-shadow: none !important;
+}
+.example-pill button:hover {
+    background: #FFFBEB !important;
+    border-color: #FFCC33 !important;
+    color: #1a1a1a !important;
+    box-shadow: 0 2px 8px rgba(255, 204, 51, 0.25) !important;
+}
+
+/* ── Question input and submit ────────────────── */
+#main-question-input textarea {
+    font-size: 15px !important;
+    line-height: 1.8 !important;
+    font-weight: 400 !important;
+    color: #0d1b2a !important;
+    border: 2px solid #c7d9f5 !important;
+    border-radius: 12px !important;
+    padding: 14px 18px !important;
+    background: #ffffff !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+#main-question-input textarea,
+#main-question-input textarea::placeholder {
+    font-size: 15px !important;
+}
+#main-question-input textarea:focus {
+    border-color: #004A97 !important;
+    box-shadow: 0 0 0 3px rgba(0, 74, 151, 0.12) !important;
+    outline: none !important;
+}
+#main-question-input label {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: #374151 !important;
+    letter-spacing: 0.2px !important;
+}
+.submit-btn button {
+    background: #FFCC33 !important;
+    border: none !important;
+    border-radius: 12px !important;
+    color: #1a1a1a !important;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.3px !important;
+    height: 100% !important;
+    min-height: 70px !important;
+    box-shadow: 0 4px 14px rgba(255, 204, 51, 0.45) !important;
+    transition: all 0.18s ease !important;
+}
+.submit-btn button:hover:not(:disabled) {
+    background: #F5C200 !important;
+    box-shadow: 0 6px 20px rgba(255, 204, 51, 0.55) !important;
+    transform: translateY(-1px) !important;
+}
+.submit-btn button:disabled {
+    background: #ffe680 !important;
+    color: #a08a00 !important;
+    box-shadow: none !important;
+    cursor: not-allowed !important;
+}
+
+/* ── Two-column layout ────────────────────────── */
+.answer-column {
+    /* Transparent — answer-box and feedback-section are the only visual boxes */
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+.logs-column {
+    background: #f8fafc;
+    border-radius: 16px;
+    padding: 24px;
+    border: 1px solid #e9edf5;
+}
+
+/* ── Model config accordion de-emphasis ─────── */
+.model-config-accordion > .label-wrap {
+    font-size: 13px !important;
+    color: #94a3b8 !important;
+    font-weight: 500 !important;
 }
 """
 
 # Build the interface with Gradio Blocks
 with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
-    
+
+    gr.HTML('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">')
+
+
     # Header
     gr.Markdown("""
-    <div style="text-align: center; margin-bottom: 20px;">
-        <h1 style="color: #2d3748; margin-bottom: 8px;">Axis PIA Assistant v1.3</h1>
-        <p style="font-size: 16px; color: #4a5568;">Get instant answers about Axis products powered by multi-agent AI</p>
-    </div>
-    """)
+<div style="text-align: center; padding: 12px 0 16px 0;">
+    <h1 style="color:#0d1b2a; margin:0 0 8px 0; font-size:28px; font-weight:700; letter-spacing:-0.5px;">
+        Axis PIA Assistant
+        <span style="font-size:14px; font-weight:500; color:#64748b; vertical-align:middle; margin-left:8px;">v1.3</span>
+    </h1>
+    <p style="font-size:15px; color:#64748b; margin:0; max-width:480px; display:inline-block; line-height:1.6;">
+        Get instant answers about Axis products powered by multi-agent AI
+    </p>
+</div>
+""")
 
     with gr.Accordion("🆕 Release Notes", open=False):
         gr.Markdown("""
@@ -669,8 +955,8 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     
     # Model Configuration Section
     gr.Markdown("---")
-    gr.Markdown("### ⚙️ Model Configuration")
-    with gr.Row():
+    with gr.Accordion("⚙️ Model Configuration", open=True, elem_classes=["model-config-accordion"]):
+      with gr.Row():
         reasoning_model_dropdown = gr.Dropdown(
             label="🤖 Reasoning Model (for planning and executing agents)",
             choices=[
@@ -730,33 +1016,58 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
 
     # Status message for model updates
     model_status = gr.Markdown("", visible=True)
-    
-    gr.Markdown("---")
-    
+
     # Example queries as buttons
-    gr.Markdown("**Quick Examples:**")
-    with gr.Row():
-        example1 = gr.Button("📷 Resolution of AXIS M5075", size="sm")
-        example2 = gr.Button("🔧 Is Q6074-E compatible with Q6010-E?", size="sm")
-        example3 = gr.Button("🔄 Replacement for M3004-V", size="sm")
-        example4 = gr.Button("⚖️ What is the axis M5000 category?", size="sm")
+    gr.Markdown("**Quick Examples:**", elem_classes=["quick-examples-title"])
+    with gr.Row(elem_classes=["quick-examples-row"]):
+        example1 = gr.Button("📷 Resolution of AXIS M5075", size="sm", elem_classes=["example-pill"])
+        example2 = gr.Button("🔧 Is Q6074-E compatible with Q6010-E?", size="sm", elem_classes=["example-pill"])
+        example3 = gr.Button("🔄 Replacement for M3004-V", size="sm", elem_classes=["example-pill"])
+        example4 = gr.Button("⚖️ What is the axis M5000 category?", size="sm", elem_classes=["example-pill"])
+
+    with gr.Group(visible=True, elem_classes=["email-gate-overlay"]) as email_gate_group:
+        with gr.Column(elem_classes=["email-gate-card"]):
+            gr.Markdown("""
+<div style="margin-bottom:20px;">
+    <div style="font-size:20px; font-weight:700; color:#0f172a; margin-bottom:6px; letter-spacing:-0.3px;">
+        Welcome to Axis PIA Assistant
+    </div>
+    <div style="font-size:13px; color:#94a3b8; line-height:1.5;">
+        Enter your Axis email so we can better connect your feedback and improve upcoming versions. Thank you!
+    </div>
+</div>
+""")
+            tester_email_local = gr.Textbox(
+                label="Email",
+                value="@axis.com",
+                lines=1,
+                interactive=True,
+                elem_classes=["email-gate-input"],
+            )
+            email_gate_status = gr.Markdown("")
+            email_gate_btn = gr.Button("Continue", variant="primary", interactive=True)
     
     # Main input section
-    with gr.Row():
+    with gr.Row(elem_classes=["question-row"]):
         question_input = gr.Textbox(
             label="Your Question",
             placeholder="e.g., What is the resolution of AXIS M5075?",
             lines=2,
-            scale=4
+            scale=4,
+            interactive=False,
+            elem_id="main-question-input",
         )
-        submit_btn = gr.Button("🚀 Ask", variant="primary", scale=1)
+        submit_btn = gr.Button("🚀 Ask", variant="primary", scale=1, interactive=False,
+                               elem_classes=["submit-btn"])
+
+    email_gate_badge = gr.Markdown("")
     
     # Results section
     gr.Markdown("---")
     
     with gr.Row():
         # Left column - Final Answer
-        with gr.Column(scale=1):
+        with gr.Column(scale=1, elem_classes=["answer-column"]):
             gr.Markdown("### 📋 Final Answer")
             answer_output = gr.Markdown(
                 value="*Ask a question to see the answer here*",
@@ -784,25 +1095,31 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
 
             # Feedback section
             with gr.Group(elem_classes=["feedback-section"]):
-                gr.Markdown("**💭 Was this answer helpful?**")
-                with gr.Row(elem_classes=["feedback-rating-row"]):
-                    thumbs_up = gr.Button("👍  Helpful", size="lg")
-                    thumbs_down = gr.Button("👎  Not helpful", size="lg")
-                    feedback_status = gr.Markdown("")
+                gr.Markdown("""
+<div style="margin-bottom:16px;">
+    <div style="font-size:14px; font-weight:700; color:#0d1b2a; margin-bottom:3px;">Was this answer helpful?</div>
+    <div style="font-size:12px; color:#94a3b8; line-height:1.5;">Takes 10 seconds — your input directly shapes the next version</div>
+</div>
+""", elem_classes=["feedback-intro"])
+                with gr.Row():
+                    thumbs_up = gr.Button("👍  Helpful", size="md", elem_classes=["feedback-btn-helpful"])
+                    thumbs_down = gr.Button("👎  Needs improvement", size="md", elem_classes=["feedback-btn-nothelp"])
+                feedback_status = gr.Markdown("", elem_classes=["feedback-status"])
                 feedback_text = gr.Textbox(
-                    label="Additional comments (optional)",
-                    placeholder="Any details to share? (optional)",
-                    lines=1
+                    label="Comment",
+                    placeholder="What could be better? Any context helps… (optional)",
+                    lines=2,
                 )
-                submit_feedback_btn = gr.Button("✅ Submit Feedback", size="sm", variant="primary")
+                gr.Markdown("**Final step:** Click **Send Feedback** to complete your submission.", elem_classes=["feedback-tip"])
+                submit_feedback_btn = gr.Button("Send Feedback", size="md", variant="primary", elem_classes=["submit-btn", "feedback-submit-btn"])
         
         # Right column - Detailed Logs
-        with gr.Column(scale=1):
+        with gr.Column(scale=1, elem_classes=["logs-column"]):
             gr.Markdown("### 🔍 Reasoning Process")
             with gr.Row():
                 export_btn = gr.Button("📥 Export Logs", size="sm")
-                eval_btn = gr.Button("📊 Metrics Dashboard", size="sm", variant="secondary")
-                history_btn = gr.Button("🕘 Query History", size="sm", variant="secondary")
+                eval_btn = gr.Button("📊 Metrics Dashboard", size="sm", variant="secondary", interactive=False)
+                history_btn = gr.Button("🕘 Query History", size="sm", variant="secondary", interactive=False)
                 export_status = gr.Markdown("")
             with gr.Accordion("View Full Logs", open=True):
                 logs_output = gr.Code(
@@ -820,6 +1137,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
     current_rating = gr.State(None)
     current_logs = gr.State("")
     current_metadata = gr.State({})
+    current_tester_email = gr.State("")
     
     # Event handlers
     def set_example(text):
@@ -875,7 +1193,92 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         lambda: "What is the axis M5000 category?",
         outputs=question_input
     )
-    
+
+    def _normalize_axis_email(local_part: str) -> str:
+        cleaned = (local_part or "").strip()
+        # Accept both "firstname.lastname" and "firstname.lastname@axis.com"
+        if cleaned.endswith("@axis.com"):
+            cleaned = cleaned[: -len("@axis.com")]
+        elif "@" in cleaned:
+            return ""  # wrong domain
+        if not cleaned or not re.fullmatch(r"[A-Za-z0-9._%+-]+", cleaned):
+            return ""
+        return f"{cleaned}@axis.com"
+
+    def load_cached_email(cached_email: str):
+        # Always show the email gate so users must explicitly confirm each session.
+        # Pre-fill with full email (or bare @axis.com suffix) so the user just types before the @.
+        local_part = cached_email.replace("@axis.com", "").strip() if cached_email else ""
+        prefill = f"{local_part}@axis.com" if local_part else "@axis.com"
+        return (
+            gr.update(visible=True),
+            gr.update(value=prefill, interactive=True),
+            "",
+            "",
+            gr.update(),
+            gr.update(interactive=False),
+            gr.update(interactive=False),
+            gr.update(interactive=False),
+            gr.update(interactive=False),
+        )
+
+    demo.load(
+        fn=load_cached_email,
+        inputs=[tester_email_local],
+        outputs=[
+            email_gate_group,
+            tester_email_local,
+            email_gate_status,
+            current_tester_email,
+            email_gate_badge,
+            question_input,
+            submit_btn,
+            eval_btn,
+            history_btn,
+        ],
+        js="(x) => { return [localStorage.getItem('axis_tester_local') || '']; }"
+    )
+
+    def handle_email_gate(local_part: str):
+        email = _normalize_axis_email(local_part)
+        if not email:
+            return (
+                gr.update(visible=True),
+                "❌ Please enter a valid Axis username (only the part before @axis.com).",
+                "",
+                gr.update(),
+                gr.update(interactive=False),
+                gr.update(interactive=False),
+                gr.update(interactive=False),
+                gr.update(interactive=False),
+            )
+        return (
+            gr.update(visible=False),
+            "✅ Email confirmed. Welcome!",
+            email,
+            f"<div class='tester-email-badge'>Tester: <b>{email}</b></div>",
+            gr.update(interactive=True),
+            gr.update(interactive=True),
+            gr.update(interactive=True),
+            gr.update(interactive=True),
+        )
+
+    email_gate_btn.click(
+        fn=handle_email_gate,
+        inputs=[tester_email_local],
+        outputs=[
+            email_gate_group,
+            email_gate_status,
+            current_tester_email,
+            email_gate_badge,
+            question_input,
+            submit_btn,
+            eval_btn,
+            history_btn,
+        ],
+        js="(val) => { if (val && val.trim() !== '') localStorage.setItem('axis_tester_local', val.trim()); return [val]; }"
+    )
+
     # Main submission with streaming
     # HITL check is merged into the final yield to avoid .then() loading overlay
     stream_outputs = [
@@ -884,8 +1287,12 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         hitl_group, hitl_message, hitl_action
     ]
 
-    def handle_submit_stream(question):
+    def handle_submit_stream(question, tester_email):
         """Stream-enabled handler that yields real-time updates + HITL check at the end."""
+        if not tester_email:
+            yield ("⚠️ Please enter your Axis email first.", "", "", "", None, "", "", {},
+                   gr.update(visible=False), "", "replan")
+            return
         if not question or question.strip() == "":
             yield ("⚠️ Please enter a question", "", "", "", None, "", "", {},
                    gr.update(visible=False), "", "replan")
@@ -893,7 +1300,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
 
         # Stream workflow updates — keep HITL hidden during processing
         last_update = None
-        for update in process_query_stream(question):
+        for update in process_query_stream(question, tester_email=tester_email):
             last_update = update
             yield update + (gr.update(), gr.update(), gr.update())
 
@@ -905,13 +1312,13 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
 
     submit_btn.click(
         fn=handle_submit_stream,
-        inputs=[question_input],
+        inputs=[question_input, current_tester_email],
         outputs=stream_outputs
     )
 
     question_input.submit(
         fn=handle_submit_stream,
-        inputs=[question_input],
+        inputs=[question_input, current_tester_email],
         outputs=stream_outputs
     )
 
@@ -1018,7 +1425,7 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         lambda: "positive",
         outputs=current_rating
     ).then(
-        lambda: "✅ Rated as helpful. You can add comments or submit now.",
+        lambda: "✅ Rated as helpful. Final step: click Send Feedback to submit.",
         outputs=feedback_status
     )
     
@@ -1026,14 +1433,14 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         lambda: "negative",
         outputs=current_rating
     ).then(
-        lambda: "📝 Rated as not helpful. Please tell us how to improve!",
+        lambda: "📝 Rated as not helpful. Add a comment if needed, then click Send Feedback to submit.",
         outputs=feedback_status
     )
     
     # Feedback submission
     submit_feedback_btn.click(
         fn=submit_feedback,
-        inputs=[current_question, current_answer, current_rating, feedback_text],
+        inputs=[current_question, current_answer, current_rating, feedback_text, current_tester_email],
         outputs=feedback_status
     ).then(
         lambda: ("", None),  # Clear feedback text and rating after submission

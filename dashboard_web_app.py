@@ -51,7 +51,17 @@ def _extract_trace_meta(trace) -> dict:
     """Extract latency from a trace object (best-effort)."""
     latency = getattr(trace, "latency", None)
     latency_s = f"{float(latency):.1f}s" if latency is not None else None
-    return {"latency_s": latency_s}
+    metadata = getattr(trace, "metadata", {}) or {}
+    tester_email = (
+        metadata.get("tester_email")
+        or metadata.get("user_email")
+        or metadata.get("user_id")
+        or "unknown@axis.com"
+    )
+    return {
+        "latency_s": latency_s,
+        "tester_email": str(tester_email),
+    }
 
 
 def _extract_query_from_trace(trace) -> str:
@@ -190,6 +200,7 @@ def _history_page(
 
             tm = _extract_trace_meta(t)
             chips = []
+            chips.append(f'<span class="chip chip-email">{html.escape(tm["tester_email"])}</span>')
             if tm["latency_s"]:
                 chips.append(f'<span class="chip chip-latency">{html.escape(tm["latency_s"])}</span>')
             chips_html = "".join(chips)
@@ -258,6 +269,7 @@ def _history_page(
       font-size: 11px; padding: 2px 8px; border-radius: 20px;
       white-space: nowrap; font-weight: 500;
     }}
+        .chip-email {{ background: #1f2d63; color: #bfd2ff; border: 1px solid #5f7de8aa; }}
     .chip-latency {{ background: #1a3a2a; color: #6ee7b7; border: 1px solid #059669aa; }}
     .empty {{
       background: var(--panel);
