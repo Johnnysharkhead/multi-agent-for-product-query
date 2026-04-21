@@ -570,6 +570,37 @@ def submit_feedback(question, answer, rating_type, comment, tester_email):
     return save_feedback(question, answer, rating_type, comment, tester_email)
 
 
+def save_correctness_feedback(question, answer, correctness, tester_email):
+    """Save answer correctness feedback to user_feedback.json."""
+    if not question:
+        return "Ask a question first."
+    if not tester_email:
+        return "Please enter your Axis email first."
+    feedback_dir = Path(os.getenv("FEEDBACK_DIR", "/data/feedback"))
+    feedback_dir.mkdir(exist_ok=True, parents=True)
+    feedback_file = feedback_dir / "user_feedback.json"
+    entry = {
+        "timestamp": datetime.now().isoformat(),
+        "question": question,
+        "answer": answer,
+        "answer_correctness": correctness,
+        "tester_email": tester_email or ""
+    }
+    try:
+        try:
+            with open(feedback_file, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+        except FileNotFoundError:
+            data = []
+        data.append(entry)
+        with open(feedback_file, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        icon = "✅" if correctness == "good" else "❌"
+        return f"{icon} Correctness recorded, thank you very much!"
+    except Exception as e:
+        return f"❌ Error saving: {str(e)}"
+
+
 # Create custom CSS for modern styling
 custom_css = """
 /* ── Global ──────────────────────────────────── */
@@ -630,6 +661,37 @@ custom_css = """
 }
 .question-row {
     margin-top: 4px !important;
+    position: relative !important;
+    max-width: 68% !important;
+}
+/* Ask button inside textarea via absolute positioning */
+.ask-btn-inline {
+    position: absolute !important;
+    right: 10px !important;
+    bottom: 10px !important;
+    z-index: 10 !important;
+    width: 75px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    flex: 0 0 0px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.ask-btn-inline button {
+    width: 75px !important;
+    min-height: 40px !important;
+    height: 40px !important;
+    max-height: 40px !important;
+    line-height: 1 !important;
+    font-size: 14px !important;
+    border-radius: 10px !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+#main-question-input textarea {
+    padding-right: 98px !important;
 }
 
 /* ── Log box ──────────────────────────────────── */
@@ -865,28 +927,44 @@ custom_css = """
     letter-spacing: 0.2px !important;
 }
 .submit-btn button {
-    background: #FFCC33 !important;
-    border: none !important;
+    background: #bfdbfe !important;
+    border: 1px solid #93c5fd !important;
     border-radius: 12px !important;
-    color: #1a1a1a !important;
+    color: #1e3a8a !important;
     font-size: 16px !important;
     font-weight: 700 !important;
     letter-spacing: 0.3px !important;
-    height: 100% !important;
-    min-height: 70px !important;
-    box-shadow: 0 4px 14px rgba(255, 204, 51, 0.45) !important;
+    height: auto !important;
+    min-height: 44px !important;
+    align-self: flex-end !important;
+    margin-bottom: 2px !important;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.15) !important;
     transition: all 0.18s ease !important;
 }
 .submit-btn button:hover:not(:disabled) {
-    background: #F5C200 !important;
-    box-shadow: 0 6px 20px rgba(255, 204, 51, 0.55) !important;
+    background: #93c5fd !important;
+    border-color: #60a5fa !important;
+    box-shadow: 0 4px 14px rgba(59, 130, 246, 0.28) !important;
     transform: translateY(-1px) !important;
 }
 .submit-btn button:disabled {
-    background: #ffe680 !important;
-    color: #a08a00 !important;
+    background: #e0eeff !important;
+    border-color: #bfdbfe !important;
+    color: #93a8c4 !important;
     box-shadow: none !important;
     cursor: not-allowed !important;
+}
+.submit-btn.ask-btn-inline button {
+    width: 75px !important;
+    min-height: 40px !important;
+    height: 40px !important;
+    max-height: 40px !important;
+}
+.question-row .ask-btn-inline button {
+    width: 75px !important;
+    min-height: 40px !important;
+    height: 40px !important;
+    max-height: 40px !important;
 }
 
 /* ── Two-column layout ────────────────────────── */
@@ -909,6 +987,58 @@ custom_css = """
     font-size: 13px !important;
     color: #94a3b8 !important;
     font-weight: 500 !important;
+}
+
+/* ── Answer Correctness bar ───────────────────── */
+.correctness-section {
+    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+    border: 1px solid #bfdbfe;
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin-top: 12px;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.08);
+}
+.correctness-btn-good button {
+    background: #ffffff !important;
+    border: 2px solid #10b981 !important;
+    border-radius: 10px !important;
+    color: #065f46 !important;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    height: 44px !important;
+    letter-spacing: 0.2px !important;
+    transition: all 0.15s ease !important;
+    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15) !important;
+}
+.correctness-btn-good button:hover {
+    background: #d1fae5 !important;
+    border-color: #059669 !important;
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35) !important;
+    transform: translateY(-1px) !important;
+}
+.correctness-btn-bad button {
+    background: #ffffff !important;
+    border: 2px solid #f87171 !important;
+    border-radius: 10px !important;
+    color: #991b1b !important;
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    height: 44px !important;
+    letter-spacing: 0.2px !important;
+    transition: all 0.15s ease !important;
+    box-shadow: 0 2px 8px rgba(248, 113, 113, 0.15) !important;
+}
+.correctness-btn-bad button:hover {
+    background: #fee2e2 !important;
+    border-color: #ef4444 !important;
+    box-shadow: 0 4px 14px rgba(248, 113, 113, 0.35) !important;
+    transform: translateY(-1px) !important;
+}
+.correctness-status p {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: #1e3a5f !important;
+    margin: 8px 0 0 0 !important;
 }
 """
 
@@ -1053,12 +1183,12 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
             label="Your Question",
             placeholder="e.g., What is the resolution of AXIS M5075?",
             lines=2,
-            scale=4,
+            scale=1,
             interactive=False,
             elem_id="main-question-input",
         )
-        submit_btn = gr.Button("🚀 Ask", variant="primary", scale=1, interactive=False,
-                               elem_classes=["submit-btn"])
+        submit_btn = gr.Button("Ask", variant="primary", scale=0, interactive=False,
+                               elem_classes=["submit-btn", "ask-btn-inline"])
 
     email_gate_badge = gr.Markdown("")
     
@@ -1074,6 +1204,26 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
                 elem_classes=["answer-box"]
             )
             
+            # Answer Correctness — primary evaluation signal, one-click save
+            with gr.Group(elem_classes=["correctness-section"]):
+                gr.Markdown("""
+<div style="margin-bottom:14px;">
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom:5px;">
+        <span style="font-size:20px; line-height:1;">🎯</span>
+        <span style="font-size:14px; font-weight:800; color:#1e3a8a; letter-spacing:-0.2px;">Is this answer factually correct?</span>
+        <span style="font-size:10px; font-weight:700; color:#ffffff; background:#2563eb; border-radius:999px; padding:2px 9px; letter-spacing:0.5px; text-transform:uppercase;">Key Metric</span>
+    </div>
+    <div style="font-size:12px; color:#3b5bdb; line-height:1.6; font-weight:500;">
+        Most important: does the answer match what you know to be true?
+        <strong style="color:#1e3a8a;">One click, saves immediately. No submit needed.</strong>
+    </div>
+</div>
+""")
+                with gr.Row():
+                    correct_btn = gr.Button("👍  Correct", size="lg", elem_classes=["correctness-btn-good"])
+                    incorrect_btn = gr.Button("👎  Incorrect", size="lg", elem_classes=["correctness-btn-bad"])
+                correctness_status = gr.Markdown("", elem_classes=["correctness-status"])
+
             # HITL section (hidden by default, shown when Tier 2 triggers interrupt)
             with gr.Group(visible=False, elem_classes=["hitl-panel"]) as hitl_group:
                 hitl_message = gr.Markdown("")
@@ -1097,8 +1247,11 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
             with gr.Group(elem_classes=["feedback-section"]):
                 gr.Markdown("""
 <div style="margin-bottom:16px;">
-    <div style="font-size:14px; font-weight:700; color:#0d1b2a; margin-bottom:3px;">Was this answer helpful?</div>
-    <div style="font-size:12px; color:#94a3b8; line-height:1.5;">Takes 10 seconds — your input directly shapes the next version</div>
+    <div style="font-size:14px; font-weight:700; color:#0d1b2a; margin-bottom:3px;">💬 How was your experience?</div>
+    <div style="font-size:12px; color:#94a3b8; line-height:1.5;">
+        <strong style="color:#64748b;">Usage experience</strong> — was the assistant easy to use, was the answer clear and useful?
+        Takes 10 seconds — your input directly shapes the next version.
+    </div>
 </div>
 """, elem_classes=["feedback-intro"])
                 with gr.Row():
@@ -1436,7 +1589,19 @@ with gr.Blocks(css=custom_css, theme=gr.themes.Soft()) as demo:
         lambda: "📝 Rated as not helpful. Add a comment if needed, then click Send Feedback to submit.",
         outputs=feedback_status
     )
-    
+
+    # Answer correctness one-click handlers
+    correct_btn.click(
+        fn=lambda q, a, email: save_correctness_feedback(q, a, "good", email),
+        inputs=[current_question, current_answer, current_tester_email],
+        outputs=correctness_status
+    )
+    incorrect_btn.click(
+        fn=lambda q, a, email: save_correctness_feedback(q, a, "bad", email),
+        inputs=[current_question, current_answer, current_tester_email],
+        outputs=correctness_status
+    )
+
     # Feedback submission
     submit_feedback_btn.click(
         fn=submit_feedback,
