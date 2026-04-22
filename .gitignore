@@ -49,6 +49,11 @@ handoff/
 .claude/
 docs/
 
+# Environment secrets — never commit
+.env
+.env.*
+deployment/.env
+
 # UI feedback data
 user_feedback.json
 feedback/
