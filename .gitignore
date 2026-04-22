@@ -55,3 +55,9 @@ feedback/
 
 # Deployment
 out/
+
+# Eval batch run — raw data (never commit)
+data/eval/results_*.jsonl
+data/eval/checkpoint_*.json
+data/eval/progress_*.json
+data/eval/eval_*.log
